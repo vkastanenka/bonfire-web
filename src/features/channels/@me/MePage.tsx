@@ -304,6 +304,8 @@ const AllScreen = ({ friends }: { friends: UserFriend[] }) => {
 const friendUsernameClass = "friend-username";
 
 const Friend = ({ friend, ...props }: { friend: UserFriend }) => {
+  console.log("friend", friend)
+
   return (
     <ButtonBase
       component={Link}

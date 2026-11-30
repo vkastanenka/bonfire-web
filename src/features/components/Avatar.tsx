@@ -1,5 +1,5 @@
 import { Avatar as MuiAvatar, Box } from "@mui/material";
-import { presences, type Presence } from "@/bonfire-sdk";
+import { type Presence } from "@/bonfire-sdk";
 import { presenceIcons, presenceLabels } from "@/features/presence";
 
 export const sizes = {
@@ -64,8 +64,7 @@ export const Avatar = ({
   const presenceIconBorderSize = presenceBorderSizes[size];
   const presenceIcon = presence ? presenceIcons[presence] : undefined;
 
-  const showPresence =
-    presence && presence !== presences.offline && presenceIcon;
+  const showPresence = presence && presenceIcon;
   const resolvedAlt = resolveAlt(username, presence);
 
   return (
