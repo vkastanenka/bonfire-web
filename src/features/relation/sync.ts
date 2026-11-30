@@ -106,6 +106,11 @@ export const applyFriendAdded = ({
       ...channelStore.channelMemberIds,
       [channel.id]: sortedMemberIds,
     });
+
+    relationStore.setFriendChannels({
+      ...relationStore.friendChannels,
+      [peerUser.id]: channel.id,
+    });
   }
 
   relationStore.setFriendIds(
@@ -138,6 +143,9 @@ export const applyUserBlocked = ({ peerId }: RelationPeerIdPayload) => {
   relationStore.setFriendIds(
     relationStore.friendIds.filter((friendId) => friendId !== peerId),
   );
+  relationStore.setFriendChannels(
+    omitFriendChannel(relationStore.friendChannels, peerId),
+  );
   relationStore.setIncomingPendingIds(
     relationStore.incomingPendingIds.filter(
       (pendingId) => pendingId !== peerId,
@@ -153,6 +161,7 @@ export const applyUserBlocked = ({ peerId }: RelationPeerIdPayload) => {
 export const clearRelationPeerId = ({ peerId }: RelationPeerIdPayload) => {
   useRelationStore.setState((state) => ({
     friendIds: state.friendIds.filter((item) => item !== peerId),
+    friendChannels: omitFriendChannel(state.friendChannels, peerId),
     outgoingBlockIds: state.outgoingBlockIds.filter((item) => item !== peerId),
     incomingPendingIds: state.incomingPendingIds.filter(
       (item) => item !== peerId,
@@ -161,4 +170,16 @@ export const clearRelationPeerId = ({ peerId }: RelationPeerIdPayload) => {
       (item) => item !== peerId,
     ),
   }));
+};
+
+const omitFriendChannel = (
+  friendChannels: Record<string, string>,
+  userId: string,
+): Record<string, string> => {
+  if (!(userId in friendChannels)) {
+    return friendChannels;
+  }
+  const next = { ...friendChannels };
+  delete next[userId];
+  return next;
 };

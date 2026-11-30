@@ -36,6 +36,7 @@ export const authLoader = async () => {
       outgoingPendingIds: data.outgoingPendingIds,
       incomingPendingIds: data.incomingPendingIds,
       friendIds: data.friendIds,
+      friendChannels: data.friendChannelIds,
       outgoingBlockIds: data.outgoingBlockIds,
     });
     useUserStore.getState().hydrateUsers({

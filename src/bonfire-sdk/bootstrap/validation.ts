@@ -8,6 +8,7 @@ export const bootstrapResponseSchema = z.object({
   outgoingPendingIds: z.array(z.uuid()),
   incomingPendingIds: z.array(z.uuid()),
   friendIds: z.array(z.uuid()),
+  friendChannelIds: z.record(z.uuid(), z.uuid()),
   outgoingBlockIds: z.array(z.uuid()),
   userChannelMembers: z.record(z.uuid(), memberSchema),
   channels: z.record(z.uuid(), channelSchema),

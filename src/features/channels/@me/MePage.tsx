@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import {
   Box,
   Button,
@@ -6,6 +7,7 @@ import {
   Tooltip,
   Typography,
   IconButton,
+  ButtonBase,
 } from "@mui/material";
 import EmojiPeopleIcon from "@mui/icons-material/EmojiPeople";
 import CheckIcon from "@mui/icons-material/Check";
@@ -26,10 +28,12 @@ import {
   type User,
 } from "@/bonfire-sdk";
 import { Form } from "@/components";
+import { paths } from "@/constants";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { handleAipFieldViolations } from "@/utils";
 import { toast } from "@/toast";
+import { presenceLabels } from "@/features/presence";
 
 const labels = {
   friends: "Friends",
@@ -43,6 +47,8 @@ const labels = {
   accept: "Accept",
   ignore: "Ignore",
   cancel: "Cancel",
+  message: "Message",
+  more: "More",
   youCanAdd: "You can add friends with their Bonfire username.",
   enterUsername: "Enter a username",
   sendRequest: "Send friend request",
@@ -70,9 +76,10 @@ const screens = {
 
 type Screen = (typeof screens)[keyof typeof screens];
 
-export interface UserPresenceEntry {
+export interface UserFriend {
   user: User;
   presence: Presence;
+  channelId: string;
 }
 
 const isOnlinePresence = (presence: Presence | undefined): boolean => {
@@ -112,22 +119,25 @@ export const MePage = () => {
     (state) => state.incomingPendingIds,
   );
   const friendIds = useRelationStore((state) => state.friendIds);
+  const friendChannels = useRelationStore((state) => state.friendChannels);
 
-  const allFriends = useMemo<UserPresenceEntry[]>(() => {
-    const result: UserPresenceEntry[] = [];
+  const allFriends = useMemo<UserFriend[]>(() => {
+    const result: UserFriend[] = [];
     for (const id of friendIds) {
       const user = users[id];
       if (user) {
+        const channelId = friendChannels[id] ?? "";
         result.push({
           user,
           presence: userPresences[id] ?? presences.offline,
+          channelId,
         });
       }
     }
     return result;
-  }, [friendIds, users, userPresences]);
+  }, [friendIds, friendChannels, users, userPresences]);
 
-  const onlineFriends = useMemo<UserPresenceEntry[]>(() => {
+  const onlineFriends = useMemo<UserFriend[]>(() => {
     return allFriends.filter((entry) => isOnlinePresence(entry.presence));
   }, [allFriends]);
 
@@ -255,19 +265,105 @@ const FriendScreenContainer = ({ children }: { children: ReactNode }) => {
   return <Stack sx={{ p: 2, width: "100%", gap: 2 }}>{children}</Stack>;
 };
 
-const OnlineScreen = ({ friends }: { friends: UserPresenceEntry[] }) => {
+const OnlineScreen = ({ friends }: { friends: UserFriend[] }) => {
   return (
     <FriendScreenContainer>
       <ScreenTitle relNumber={friends.length}>{labels.online}</ScreenTitle>
+      <Stack>
+        {friends.map((friend) => (
+          <Friend
+            key={`incoming-friend-request-${friend.user.username}`}
+            friend={friend}
+          />
+        ))}
+      </Stack>
     </FriendScreenContainer>
   );
 };
 
-const AllScreen = ({ friends }: { friends: UserPresenceEntry[] }) => {
+const AllScreen = ({ friends }: { friends: UserFriend[] }) => {
   return (
     <FriendScreenContainer>
-      <ScreenTitle relNumber={friends.length}>{labels.allFriends}</ScreenTitle>
+      <Stack sx={{ gap: 1 }}>
+        <ScreenTitle relNumber={friends.length}>
+          {labels.allFriends}
+        </ScreenTitle>
+        <Stack>
+          {friends.map((friend) => (
+            <Friend
+              key={`incoming-friend-request-${friend.user.username}`}
+              friend={friend}
+            />
+          ))}
+        </Stack>
+      </Stack>
     </FriendScreenContainer>
+  );
+};
+
+const friendUsernameClass = "friend-username";
+
+const Friend = ({ friend, ...props }: { friend: UserFriend }) => {
+  return (
+    <ButtonBase
+      component={Link}
+      to={`${paths.me}/${friend.channelId}`}
+      sx={{
+        p: 1,
+        borderRadius: 2,
+        borderTop: (theme) => `1px solid ${theme.palette.divider}`,
+        transition: (theme) =>
+          theme.transitions.create(["background-color", "border-top-color"], {
+            duration: theme.transitions.duration.shorter,
+          }),
+        [`& .${friendUsernameClass}`]: {
+          opacity: 0,
+          transition: (theme) =>
+            theme.transitions.create("opacity", {
+              duration: theme.transitions.duration.shorter,
+            }),
+        },
+        "&:hover": {
+          backgroundColor: "background.paper",
+          borderTopColor: "transparent",
+          [`& .${friendUsernameClass}`]: {
+            opacity: 1,
+          },
+        },
+      }}
+    >
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          width: "100%",
+        }}
+        {...props}
+      >
+        <Stack direction="row" sx={{ gap: 1, alignItems: "center" }}>
+          <Avatar
+            username={friend.user.username}
+            bgColor={friend.user.bannerColor}
+            presence={friend.presence}
+            size="sm"
+          ></Avatar>
+          <Stack>
+            <Stack direction="row" sx={{ gap: 1, alignItems: "flex-end" }}>
+              <Typography sx={{ fontWeight: "500" }}>
+                {friend.user.displayName}
+              </Typography>
+              <Typography variant="body2" className={friendUsernameClass}>
+                {friend.user.username}
+              </Typography>
+            </Stack>
+            <Typography variant="caption">
+              {presenceLabels[friend.presence]}
+            </Typography>
+          </Stack>
+        </Stack>
+      </Stack>
+    </ButtonBase>
   );
 };
 
