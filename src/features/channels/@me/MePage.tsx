@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Box,
   Button,
@@ -8,6 +8,8 @@ import {
   Typography,
   IconButton,
   ButtonBase,
+  Menu,
+  MenuItem,
 } from "@mui/material";
 import EmojiPeopleIcon from "@mui/icons-material/EmojiPeople";
 import CheckIcon from "@mui/icons-material/Check";
@@ -305,7 +307,18 @@ const AllScreen = ({ friends }: { friends: UserFriend[] }) => {
 
 const friendUsernameClass = "friend-username";
 
+interface ContextMenuPosition {
+  top: number;
+  left: number;
+}
+
 const Friend = ({ friend, ...props }: { friend: UserFriend }) => {
+  const navigate = useNavigate();
+  const [contextMenu, setContextMenu] = useState<ContextMenuPosition | null>(
+    null,
+  );
+  const { mutate: deleteRelation, isPending: isDeleting } = useDeleteRelation();
+
   const effectivePresence = resolveEffectivePresence(
     friend.presence,
     friend.user.preferredPresence,
@@ -317,66 +330,110 @@ const Friend = ({ friend, ...props }: { friend: UserFriend }) => {
       ? presences.offline
       : effectivePresence;
 
+  const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setContextMenu({ top: e.clientY, left: e.clientX });
+  };
+
+  const handleClose = () => {
+    setContextMenu(null);
+  };
+
+  const handleMessage = () => {
+    handleClose();
+    if (friend.channelId) {
+      void navigate({ to: `${paths.me}/${friend.channelId}` });
+    }
+  };
+
+  const handleRemoveFriend = () => {
+    handleClose();
+    deleteRelation(friend.user.id);
+  };
+
   return (
-    <ButtonBase
-      component={Link}
-      to={`${paths.me}/${friend.channelId}`}
-      sx={{
-        p: 1,
-        borderRadius: 2,
-        borderTop: (theme) => `1px solid ${theme.palette.divider}`,
-        transition: (theme) =>
-          theme.transitions.create(["background-color", "border-top-color"], {
-            duration: theme.transitions.duration.shorter,
-          }),
-        [`& .${friendUsernameClass}`]: {
-          opacity: 0,
+    <>
+      <ButtonBase
+        component={Link}
+        to={`${paths.me}/${friend.channelId}`}
+        onContextMenu={handleContextMenu}
+        sx={{
+          p: 1,
+          borderRadius: 2,
+          borderTop: (theme) => `1px solid ${theme.palette.divider}`,
           transition: (theme) =>
-            theme.transitions.create("opacity", {
+            theme.transitions.create(["background-color", "border-top-color"], {
               duration: theme.transitions.duration.shorter,
             }),
-        },
-        "&:hover": {
-          backgroundColor: "background.paper",
-          borderTopColor: "transparent",
           [`& .${friendUsernameClass}`]: {
-            opacity: 1,
+            opacity: 0,
+            transition: (theme) =>
+              theme.transitions.create("opacity", {
+                duration: theme.transitions.duration.shorter,
+              }),
           },
-        },
-      }}
-    >
-      <Stack
-        direction="row"
-        sx={{
-          justifyContent: "space-between",
-          alignItems: "center",
-          width: "100%",
+          "&:hover": {
+            backgroundColor: "background.paper",
+            borderTopColor: "transparent",
+            [`& .${friendUsernameClass}`]: {
+              opacity: 1,
+            },
+          },
         }}
-        {...props}
       >
-        <Stack direction="row" sx={{ gap: 1, alignItems: "center" }}>
-          <Avatar
-            username={friend.user.username}
-            bgColor={friend.user.bannerColor}
-            presence={finalPresence}
-            size="sm"
-          ></Avatar>
-          <Stack>
-            <Stack direction="row" sx={{ gap: 1, alignItems: "flex-end" }}>
-              <Typography sx={{ fontWeight: "500" }}>
-                {friend.user.displayName}
-              </Typography>
-              <Typography variant="body2" className={friendUsernameClass}>
-                {friend.user.username}
+        <Stack
+          direction="row"
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center",
+            width: "100%",
+          }}
+          {...props}
+        >
+          <Stack direction="row" sx={{ gap: 1, alignItems: "center" }}>
+            <Avatar
+              username={friend.user.username}
+              bgColor={friend.user.bannerColor}
+              presence={finalPresence}
+              size="sm"
+            />
+            <Stack>
+              <Stack direction="row" sx={{ gap: 1, alignItems: "flex-end" }}>
+                <Typography sx={{ fontWeight: "500" }}>
+                  {friend.user.displayName}
+                </Typography>
+                <Typography variant="body2" className={friendUsernameClass}>
+                  {friend.user.username}
+                </Typography>
+              </Stack>
+              <Typography variant="caption">
+                {presenceLabels[finalPresence]}
               </Typography>
             </Stack>
-            <Typography variant="caption">
-              {presenceLabels[finalPresence]}
-            </Typography>
           </Stack>
         </Stack>
-      </Stack>
-    </ButtonBase>
+      </ButtonBase>
+
+      <Menu
+        open={Boolean(contextMenu)}
+        onClose={handleClose}
+        anchorReference="anchorPosition"
+        anchorPosition={contextMenu ?? undefined}
+        slotProps={{
+          list: {
+            "aria-label": `${friend.user.displayName} options`,
+          },
+        }}
+      >
+        <MenuItem onClick={handleMessage} disabled={!friend.channelId}>
+          {labels.message}
+        </MenuItem>
+        <MenuItem onClick={handleRemoveFriend} disabled={isDeleting}>
+          Remove Friend
+        </MenuItem>
+      </Menu>
+    </>
   );
 };
 
