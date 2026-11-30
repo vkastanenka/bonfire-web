@@ -5,8 +5,20 @@ import CssBaseline from "@mui/material/CssBaseline";
 import { type RouterContext } from "@/app";
 import { theme } from "@/theme";
 import { restoreSession } from "@/features/auth";
+import { useEffect } from "react";
 
 const AppLayout = ({ children }: { children: React.ReactNode }) => {
+  useEffect(() => {
+    const handleContextMenu = (e: MouseEvent) => {
+      if (shouldBlockContextMenu(e)) {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener("contextmenu", handleContextMenu);
+    return () => document.removeEventListener("contextmenu", handleContextMenu);
+  }, []);
+
   return (
     <Box
       sx={{
@@ -45,3 +57,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   pendingComponent: () => <div>Restoring Session...</div>,
   component: RootLayout,
 });
+
+const shouldBlockContextMenu = (e: MouseEvent): boolean => {
+  if (import.meta.env.DEV && e.shiftKey) {
+    return false;
+  }
+
+  return true;
+};
