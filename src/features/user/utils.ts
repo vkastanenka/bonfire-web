@@ -1,4 +1,8 @@
-import { type PreferredPresence, type Presence } from "@/bonfire-sdk";
+import {
+  presences,
+  type PreferredPresence,
+  type Presence,
+} from "@/bonfire-sdk";
 import { useAuthStore } from "@/features/auth";
 import { usePresenceStore } from "@/features/presence";
 
@@ -17,7 +21,9 @@ export const resolveEffectivePresence = (
   preferredPresence?: PreferredPresence,
   preferredPresenceUntil?: Date,
 ): Presence => {
-  if (!preferredPresence) return activePresence;
+  if (!preferredPresence || activePresence === presences.offline) {
+    return activePresence;
+  }
 
   if (preferredPresenceUntil && new Date() > new Date(preferredPresenceUntil)) {
     return activePresence;
