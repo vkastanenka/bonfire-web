@@ -11,6 +11,7 @@ import {
   printTicketResponseSchema,
   type PrintTicketResponse,
 } from "./validation";
+import { gatewayMessageTypes } from "./events";
 
 const messages = {
   connectionEstablished: "Websocket connection established.",
@@ -65,7 +66,10 @@ export class GatewayService extends BaseService {
   private forcedClose = false;
 
   private watchdogTimeout: ReturnType<typeof setTimeout> | null = null;
-  private readonly watchdogTimeoutMs = 35000;
+  private readonly watchdogTimeoutMs = 40000;
+
+  private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
+  private readonly heartbeatIntervalMs = 20000;
 
   private logger: Logger | undefined;
 
@@ -177,9 +181,9 @@ export class GatewayService extends BaseService {
     this.forcedClose = true;
     this.connectionVersion++;
     this.clearTimeouts();
+    this.updateStatus(gatewayStatuses.disconnected);
     this.statusListeners.clear();
     this.messageListeners.clear();
-    this.updateStatus(gatewayStatuses.disconnected);
 
     if (this.ws) {
       if (
@@ -234,6 +238,7 @@ export class GatewayService extends BaseService {
       this.reconnectAttempts = 0;
       this.updateStatus(gatewayStatuses.connected);
       this.startWatchdog();
+      this.startHeartbeat();
       this.logger?.info(messages.connectionEstablished);
     };
 
@@ -288,6 +293,23 @@ export class GatewayService extends BaseService {
     }, jitteredDelay);
   }
 
+  private startHeartbeat(): void {
+    this.stopHeartbeat();
+    this.heartbeatInterval = setInterval(() => {
+      if (!this.ws || this.status !== gatewayStatuses.connected) {
+        return;
+      }
+      this.send({ t: gatewayMessageTypes.heartbeat, d: {} });
+    }, this.heartbeatIntervalMs);
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartbeatInterval) {
+      clearInterval(this.heartbeatInterval);
+      this.heartbeatInterval = null;
+    }
+  }
+
   private startWatchdog(): void {
     this.stopWatchdog();
     this.watchdogTimeout = setTimeout(() => {
@@ -308,12 +330,14 @@ export class GatewayService extends BaseService {
   }
 
   private clearTimeouts(): void {
+    this.stopHeartbeat();
     this.stopWatchdog();
     this.clearReconnectTimeout();
   }
 
   private cleanupSocket(): void {
     this.stopWatchdog();
+    this.stopHeartbeat();
     if (this.ws) {
       this.ws.onopen = null;
       this.ws.onmessage = null;
