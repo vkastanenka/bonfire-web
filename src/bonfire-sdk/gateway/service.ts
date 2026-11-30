@@ -278,17 +278,25 @@ export class GatewayService extends BaseService {
       return;
     }
 
+    this.reconnectAttempts++;
+    const attemptIndex = this.reconnectAttempts - 1;
+
     this.updateStatus(gatewayStatuses.reconnecting);
     this.cleanupSocket();
 
     const delay = Math.min(
       this.maxReconnectDelayMs,
-      this.baseReconnectDelayMs * Math.pow(2, this.reconnectAttempts),
+      this.baseReconnectDelayMs * Math.pow(2, attemptIndex),
     );
     const jitteredDelay = delay + Math.random() * 1000;
 
     this.reconnectTimeout = setTimeout(() => {
-      this.reconnectAttempts++;
+      this.reconnectTimeout = null;
+
+      if (this.forcedClose || this.status === gatewayStatuses.connected) {
+        return;
+      }
+
       this.connect(presence);
     }, jitteredDelay);
   }
