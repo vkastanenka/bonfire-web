@@ -13,7 +13,7 @@ import EmojiPeopleIcon from "@mui/icons-material/EmojiPeople";
 import CheckIcon from "@mui/icons-material/Check";
 import CloseIcon from "@mui/icons-material/Close";
 import { Avatar, Header } from "@/features/components";
-import { useUserStore } from "@/features/user";
+import { resolveEffectivePresence, useUserStore } from "@/features/user";
 import {
   useAcceptFriendRequest,
   useDeleteRelation,
@@ -268,14 +268,16 @@ const FriendScreenContainer = ({ children }: { children: ReactNode }) => {
 const OnlineScreen = ({ friends }: { friends: UserFriend[] }) => {
   return (
     <FriendScreenContainer>
-      <ScreenTitle relNumber={friends.length}>{labels.online}</ScreenTitle>
-      <Stack>
-        {friends.map((friend) => (
-          <Friend
-            key={`incoming-friend-request-${friend.user.username}`}
-            friend={friend}
-          />
-        ))}
+      <Stack sx={{ gap: 1 }}>
+        <ScreenTitle relNumber={friends.length}>{labels.online}</ScreenTitle>
+        <Stack>
+          {friends.map((friend) => (
+            <Friend
+              key={`incoming-friend-request-${friend.user.username}`}
+              friend={friend}
+            />
+          ))}
+        </Stack>
       </Stack>
     </FriendScreenContainer>
   );
@@ -304,7 +306,16 @@ const AllScreen = ({ friends }: { friends: UserFriend[] }) => {
 const friendUsernameClass = "friend-username";
 
 const Friend = ({ friend, ...props }: { friend: UserFriend }) => {
-  console.log("friend", friend)
+  const effectivePresence = resolveEffectivePresence(
+    friend.presence,
+    friend.user.preferredPresence,
+    friend.user.preferredPresenceUntil,
+  );
+
+  const finalPresence =
+    effectivePresence === presences.invisible
+      ? presences.offline
+      : effectivePresence;
 
   return (
     <ButtonBase
@@ -347,7 +358,7 @@ const Friend = ({ friend, ...props }: { friend: UserFriend }) => {
           <Avatar
             username={friend.user.username}
             bgColor={friend.user.bannerColor}
-            presence={friend.presence}
+            presence={finalPresence}
             size="sm"
           ></Avatar>
           <Stack>
@@ -360,7 +371,7 @@ const Friend = ({ friend, ...props }: { friend: UserFriend }) => {
               </Typography>
             </Stack>
             <Typography variant="caption">
-              {presenceLabels[friend.presence]}
+              {presenceLabels[finalPresence]}
             </Typography>
           </Stack>
         </Stack>

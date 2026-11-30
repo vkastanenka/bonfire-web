@@ -8,5 +8,9 @@ export * from "./api";
 export const useEffectivePresence = (): Presence => {
   const activePresence = usePresenceStore((state) => state.presence);
   const me = useAuthStore((state) => state.me);
-  return resolveEffectivePresence(activePresence, me);
+  return resolveEffectivePresence(
+    activePresence,
+    me?.preferredPresence,
+    me?.preferredPresenceUntil,
+  );
 };

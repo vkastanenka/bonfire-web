@@ -1,20 +1,23 @@
-import { type Me, type Presence } from "@/bonfire-sdk";
+import { type PreferredPresence, type Presence } from "@/bonfire-sdk";
 import { useAuthStore } from "@/features/auth";
 import { usePresenceStore } from "@/features/presence";
 
 export const getEffectivePresence = (): Presence => {
   const activePresence = usePresenceStore.getState().presence;
   const me = useAuthStore.getState().me;
-  return resolveEffectivePresence(activePresence, me);
+  return resolveEffectivePresence(
+    activePresence,
+    me?.preferredPresence,
+    me?.preferredPresenceUntil,
+  );
 };
 
 export const resolveEffectivePresence = (
   activePresence: Presence,
-  me: Me | null,
+  preferredPresence?: PreferredPresence,
+  preferredPresenceUntil?: Date,
 ): Presence => {
-  if (!me?.preferredPresence) return activePresence;
-
-  const { preferredPresence, preferredPresenceUntil } = me;
+  if (!preferredPresence) return activePresence;
 
   if (preferredPresenceUntil && new Date() > new Date(preferredPresenceUntil)) {
     return activePresence;

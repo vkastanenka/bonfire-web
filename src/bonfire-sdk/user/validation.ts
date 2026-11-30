@@ -75,8 +75,11 @@ export const userSchema = z.object({
   avatarUrl: avatarUrlSchema,
   bio: bioSchema,
   bannerColor: bannerColorSchema,
+  preferredPresence: optionalPreferredPresenceSchema,
+  preferredPresenceUntil: z.coerce.date().optional(),
   isDisabled: z.boolean(),
   createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
 });
 
 export type User = z.infer<typeof userSchema>;
