@@ -11,6 +11,11 @@ const labels = {
   password: "Password",
   loggedInDevices: "Logged-in Devices",
 
+  block: "Block",
+  blockedAccounts: "Blocked accounts",
+  account: "account",
+  accounts: "accounts",
+
   accountClosure: "Account Closure",
   disableTitle: "Disable your account",
   disableSubtitle: "Temporarily disable your account.",
@@ -32,6 +37,8 @@ export interface AccountProps {
   navigateDevices: () => void;
   sessionsLength?: number;
   sessionsIsPending: boolean;
+  navigateBlock: () => void;
+  blockLength?: number;
 }
 
 export const Account = ({
@@ -43,6 +50,8 @@ export const Account = ({
   navigateDevices,
   sessionsLength = 0,
   sessionsIsPending,
+  navigateBlock,
+  blockLength = 0,
 }: AccountProps) => {
   const me = useMe();
 
@@ -74,6 +83,14 @@ export const Account = ({
         ) : (
           <Skeleton height={40} />
         )}
+      </Section>
+      <Divider />
+      <Section title={labels.block}>
+        <Navigate title={labels.blockedAccounts} onClick={navigateBlock}>
+          <Typography sx={{ fontWeight: 500 }}>
+            {formatAccounts(blockLength)}
+          </Typography>
+        </Navigate>
       </Section>
       <Divider />
       <Section title={labels.accountClosure}>
@@ -115,7 +132,12 @@ const censorEmail = (email: string): string => {
   return `${censoredLocal}@${domain}`;
 };
 
-const formatDevices = (numDevices: number): string => {
-  const label = numDevices === 1 ? labels.device : labels.devices;
-  return `${numDevices} ${label}`;
+const formatDevices = (num: number): string => {
+  const label = num === 1 ? labels.device : labels.devices;
+  return `${num} ${label}`;
+};
+
+const formatAccounts = (num: number): string => {
+  const label = num === 1 ? labels.account : labels.accounts;
+  return `${num} ${label}`;
 };

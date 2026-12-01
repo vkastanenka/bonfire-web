@@ -34,15 +34,24 @@ export const Section = ({ title, subtitle, children }: SectionProps) => {
 interface SubSectionProps {
   title: string;
   subtitle?: string;
+  icon?: ReactNode;
   children: ReactNode;
 }
 
-export const SubSection = ({ title, subtitle, children }: SubSectionProps) => {
+export const SubSection = ({
+  title,
+  subtitle,
+  icon,
+  children,
+}: SubSectionProps) => {
   return (
     <Stack sx={{ gap: 2 }}>
-      <Stack>
-        <Typography sx={{ fontWeight: 500 }}>{title}</Typography>
-        {subtitle && <Typography variant="body2">{subtitle}</Typography>}
+      <Stack direction="row" sx={{ gap: 1, alignItems: "center" }}>
+        {icon}
+        <Stack>
+          <Typography sx={{ fontWeight: 500 }}>{title}</Typography>
+          {subtitle && <Typography variant="body2">{subtitle}</Typography>}
+        </Stack>
       </Stack>
       {children}
     </Stack>

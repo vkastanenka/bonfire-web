@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useListValidSessions } from "@/features/auth";
 import { useDialog } from "@/components";
 import { type ScreenLabelKey } from "./constants";
+import { useRelationStore } from "@/features/relation";
 
 export const useSettings = ({
   sessionQueryEnabled,
@@ -14,6 +15,8 @@ export const useSettings = ({
     },
   );
 
+  const outgoingBlockIds = useRelationStore((state) => state.outgoingBlockIds);
+
   const [screen, setScreen] = useState<ScreenLabelKey | undefined>(undefined);
 
   const navigate = {
@@ -22,6 +25,9 @@ export const useSettings = ({
     },
     devices: () => {
       setScreen("devices");
+    },
+    block: () => {
+      setScreen("block");
     },
   };
 
@@ -43,6 +49,7 @@ export const useSettings = ({
     screen,
     sessions,
     sessionsIsPending,
+    outgoingBlockIds,
     navigate,
     dialogs,
   };

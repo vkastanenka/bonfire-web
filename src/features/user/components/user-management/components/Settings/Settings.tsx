@@ -10,10 +10,10 @@ import {
   UpdateUsername,
 } from "./dialogs";
 import { useSettings } from "./hooks";
-import { Account, Devices } from "./screens";
+import { Account, Block, Devices } from "./screens";
 
 const labels = {
-  account: "Account",
+  userSetting: "User Settings",
 };
 
 export interface SettingsProps {
@@ -22,10 +22,16 @@ export interface SettingsProps {
 }
 
 export const Settings = ({ open, handleClose }: SettingsProps) => {
-  const { screen, sessions, sessionsIsPending, navigate, dialogs } =
-    useSettings({
-      sessionQueryEnabled: open,
-    });
+  const {
+    screen,
+    sessions,
+    sessionsIsPending,
+    outgoingBlockIds,
+    navigate,
+    dialogs,
+  } = useSettings({
+    sessionQueryEnabled: open,
+  });
 
   return (
     <>
@@ -46,9 +52,12 @@ export const Settings = ({ open, handleClose }: SettingsProps) => {
               navigateDevices={navigate.devices}
               sessionsLength={sessions ? sessions.length : 0}
               sessionsIsPending={sessionsIsPending}
+              navigateBlock={navigate.block}
+              blockLength={outgoingBlockIds.length}
             />
           )}
           {screen === "devices" && <Devices sessions={sessions} />}
+          {screen === "block" && <Block blockIds={outgoingBlockIds} />}
         </Stack>
       </Dialog>
 
@@ -88,7 +97,7 @@ interface HeaderProps {
 
 const Header = ({ screen, handleClose, navigateHome }: HeaderProps) => {
   return (
-    <DialogHeader title={labels.account} handleClose={handleClose}>
+    <DialogHeader title={labels.userSetting} handleClose={handleClose}>
       {screen && screenLabels[screen] ? (
         <Stack
           direction="row"
@@ -107,5 +116,5 @@ const Header = ({ screen, handleClose, navigateHome }: HeaderProps) => {
 };
 
 const formatBreadcrumbs = (screen: string): string => {
-  return `${labels.account} / ${screen}`;
+  return `${labels.userSetting} / ${screen}`;
 };
