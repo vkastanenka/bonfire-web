@@ -1,4 +1,14 @@
-import { useMemo, useState, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Box,
@@ -34,7 +44,7 @@ import {
   type SendFriendRequest,
   type User,
 } from "@/bonfire-sdk";
-import { Form, useContextMenu } from "@/components";
+import { Form, VirtualList } from "@/components";
 import { paths } from "@/constants";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -93,6 +103,66 @@ export interface UserFriend {
   presence: Presence;
   channelId: string;
 }
+
+interface ContextMenuPosition {
+  top: number;
+  left: number;
+}
+
+interface ActiveFriendMenu {
+  friend: UserFriend;
+  position: ContextMenuPosition;
+}
+
+interface ActiveFriendRequestMenu {
+  user: User;
+  position: ContextMenuPosition;
+}
+
+const FRIEND_ROW_ESTIMATE_SIZE = 61;
+
+const useSectionScrollMargin = (
+  sectionRef: RefObject<HTMLDivElement | null>,
+  containerRef: RefObject<HTMLDivElement | null>,
+  deps: unknown[],
+): number => {
+  const [scrollMargin, setScrollMargin] = useState(0);
+
+  useEffect(() => {
+    const updateMargin = () => {
+      const sectionEl = sectionRef.current;
+      const containerEl = containerRef.current;
+      if (!sectionEl || !containerEl) return;
+
+      const offset =
+        sectionEl.getBoundingClientRect().top -
+        containerEl.getBoundingClientRect().top +
+        containerEl.scrollTop;
+      setScrollMargin(Math.max(0, Math.round(offset)));
+    };
+
+    const rafId = requestAnimationFrame(updateMargin);
+
+    const containerEl = containerRef.current;
+    if (!containerEl || typeof ResizeObserver === "undefined") {
+      return () => cancelAnimationFrame(rafId);
+    }
+
+    const observer = new ResizeObserver(updateMargin);
+    observer.observe(containerEl);
+    if (sectionRef.current) {
+      observer.observe(sectionRef.current);
+    }
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sectionRef, containerRef, ...deps]);
+
+  return scrollMargin;
+};
 
 const isOnlinePresence = (presence: Presence | undefined): boolean => {
   if (!presence) return false;
@@ -187,8 +257,10 @@ export const MePage = () => {
     ? selectedScreen
     : fallbackScreen;
 
+  const containerRef = useRef<HTMLDivElement>(null);
+
   return (
-    <Box>
+    <Stack sx={{ height: "100%", minHeight: 0 }}>
       <Header>
         <Stack direction="row" sx={{ alignItems: "center", gap: 3 }}>
           <PageLabel />
@@ -230,19 +302,32 @@ export const MePage = () => {
         </Stack>
       </Header>
 
-      <Box>
+      <Box
+        ref={containerRef}
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          overflow: "auto",
+        }}
+      >
         {activeScreen === screens.online && (
-          <OnlineScreen friends={onlineFriends} />
+          <OnlineScreen friends={onlineFriends} containerRef={containerRef} />
         )}
-        {activeScreen === screens.all && <AllScreen friends={allFriends} />}
+        {activeScreen === screens.all && (
+          <AllScreen friends={allFriends} containerRef={containerRef} />
+        )}
         {activeScreen === screens.pending && (
-          <PendingScreen incoming={incomingUsers} outgoing={outgoingUsers} />
+          <PendingScreen
+            incoming={incomingUsers}
+            outgoing={outgoingUsers}
+            containerRef={containerRef}
+          />
         )}
         {activeScreen === screens.add && (
           <AddScreen onRequestSent={() => setSelectedScreen(screens.add)} />
         )}
       </Box>
-    </Box>
+    </Stack>
   );
 };
 
@@ -277,54 +362,138 @@ const FriendScreenContainer = ({ children }: { children: ReactNode }) => {
   return <Stack sx={{ p: 2, width: "100%", gap: 2 }}>{children}</Stack>;
 };
 
-const OnlineScreen = ({ friends }: { friends: UserFriend[] }) => {
+const OnlineScreen = ({
+  friends,
+  containerRef,
+}: {
+  friends: UserFriend[];
+  containerRef: RefObject<HTMLDivElement | null>;
+}) => {
+  const [activeMenu, setActiveMenu] = useState<ActiveFriendMenu | null>(null);
+
+  const handleOpenContextMenu = useCallback(
+    (friend: UserFriend, e: MouseEvent<HTMLElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setActiveMenu({
+        friend,
+        position: { top: e.clientY, left: e.clientX },
+      });
+    },
+    [],
+  );
+
+  const handleCloseMenu = useCallback(() => {
+    setActiveMenu(null);
+  }, []);
+
+  const renderFriendItem = useCallback(
+    (friend: UserFriend, index: number) => (
+      <Friend
+        key={`online-friend-${friend.user.id}-${index}`}
+        friend={friend}
+        onOpenContextMenu={handleOpenContextMenu}
+      />
+    ),
+    [handleOpenContextMenu],
+  );
+
   return (
     <FriendScreenContainer>
       <Stack sx={{ gap: 1 }}>
         <ScreenTitle relNumber={friends.length}>{labels.online}</ScreenTitle>
-        <Stack>
-          {friends.map((friend) => (
-            <Friend
-              key={`incoming-friend-request-${friend.user.username}`}
-              friend={friend}
-            />
-          ))}
-        </Stack>
+        <VirtualList
+          items={friends}
+          estimateSize={FRIEND_ROW_ESTIMATE_SIZE}
+          containerRef={containerRef}
+          renderItem={renderFriendItem}
+        />
       </Stack>
+
+      {activeMenu && (
+        <FriendMenu
+          id="online-friends-context-menu"
+          userId={activeMenu.friend.user.id}
+          channelPath={`${paths.me}/${activeMenu.friend.channelId}`}
+          position={activeMenu.position}
+          handleClose={handleCloseMenu}
+        />
+      )}
     </FriendScreenContainer>
   );
 };
 
-const AllScreen = ({ friends }: { friends: UserFriend[] }) => {
+const AllScreen = ({
+  friends,
+  containerRef,
+}: {
+  friends: UserFriend[];
+  containerRef: RefObject<HTMLDivElement | null>;
+}) => {
+  const [activeMenu, setActiveMenu] = useState<ActiveFriendMenu | null>(null);
+
+  const handleOpenContextMenu = useCallback(
+    (friend: UserFriend, e: MouseEvent<HTMLElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setActiveMenu({
+        friend,
+        position: { top: e.clientY, left: e.clientX },
+      });
+    },
+    [],
+  );
+
+  const handleCloseMenu = useCallback(() => {
+    setActiveMenu(null);
+  }, []);
+
+  const renderFriendItem = useCallback(
+    (friend: UserFriend, index: number) => (
+      <Friend
+        key={`all-friend-${friend.user.id}-${index}`}
+        friend={friend}
+        onOpenContextMenu={handleOpenContextMenu}
+      />
+    ),
+    [handleOpenContextMenu],
+  );
+
   return (
     <FriendScreenContainer>
       <Stack sx={{ gap: 1 }}>
         <ScreenTitle relNumber={friends.length}>
           {labels.allFriends}
         </ScreenTitle>
-        <Stack>
-          {friends.map((friend) => (
-            <Friend
-              key={`incoming-friend-request-${friend.user.username}`}
-              friend={friend}
-            />
-          ))}
-        </Stack>
+        <VirtualList
+          items={friends}
+          estimateSize={FRIEND_ROW_ESTIMATE_SIZE}
+          containerRef={containerRef}
+          renderItem={renderFriendItem}
+        />
       </Stack>
+
+      {activeMenu && (
+        <FriendMenu
+          id="all-friends-context-menu"
+          userId={activeMenu.friend.user.id}
+          channelPath={`${paths.me}/${activeMenu.friend.channelId}`}
+          position={activeMenu.position}
+          handleClose={handleCloseMenu}
+        />
+      )}
     </FriendScreenContainer>
   );
 };
 
 const friendUsernameClass = "friend-username";
 
-interface ContextMenuPosition {
-  top: number;
-  left: number;
+interface FriendProps {
+  friend: UserFriend;
+  onOpenContextMenu: (friend: UserFriend, e: MouseEvent<HTMLElement>) => void;
 }
 
-const Friend = ({ friend, ...props }: { friend: UserFriend }) => {
-  const ctxMenu = useContextMenu();
-
+const Friend = memo(({ friend, onOpenContextMenu }: FriendProps) => {
   const effectivePresence = resolveEffectivePresence(
     friend.presence,
     friend.user.preferredPresence,
@@ -339,83 +508,63 @@ const Friend = ({ friend, ...props }: { friend: UserFriend }) => {
   const channelPath = `${paths.me}/${friend.channelId}`;
 
   return (
-    <>
-      <ButtonBase
-        component={Link}
-        to={channelPath}
-        onContextMenu={ctxMenu.handleOpen}
-        sx={{
-          p: 1,
-          borderRadius: 2,
-          borderTop: (theme) => `1px solid ${theme.palette.divider}`,
-          transition: (theme) =>
-            theme.transitions.create(["background-color", "border-top-color"], {
-              duration: theme.transitions.duration.shorter,
-            }),
+    <ButtonBase
+      component={Link}
+      to={channelPath}
+      onContextMenu={(e) => onOpenContextMenu(friend, e)}
+      sx={{
+        p: 1,
+        borderRadius: 2,
+        borderTop: (theme) => `1px solid ${theme.palette.divider}`,
+        [`& .${friendUsernameClass}`]: {
+          opacity: 0,
+        },
+        "&:hover": {
+          backgroundColor: "background.paper",
+          borderTopColor: "transparent",
           [`& .${friendUsernameClass}`]: {
-            opacity: 0,
-            transition: (theme) =>
-              theme.transitions.create("opacity", {
-                duration: theme.transitions.duration.shorter,
-              }),
+            opacity: 1,
           },
-          "&:hover": {
-            backgroundColor: "background.paper",
-            borderTopColor: "transparent",
-            [`& .${friendUsernameClass}`]: {
-              opacity: 1,
-            },
-          },
+        },
+        width: "100%",
+      }}
+    >
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          width: "100%",
         }}
       >
-        <Stack
-          direction="row"
-          sx={{
-            justifyContent: "space-between",
-            alignItems: "center",
-            width: "100%",
-          }}
-          {...props}
-        >
-          <Stack direction="row" sx={{ gap: 1, alignItems: "center" }}>
-            <Avatar
-              username={friend.user.username}
-              bgColor={friend.user.bannerColor}
-              presence={finalPresence}
-              size="sm"
-            />
-            <Stack>
-              <Stack direction="row" sx={{ gap: 1, alignItems: "flex-end" }}>
-                <Typography sx={{ fontWeight: "500" }}>
-                  {friend.user.displayName}
-                </Typography>
-                <Typography variant="body2" className={friendUsernameClass}>
-                  {friend.user.username}
-                </Typography>
-              </Stack>
-              <Typography variant="caption">
-                {presenceLabels[finalPresence]}
+        <Stack direction="row" sx={{ gap: 1, alignItems: "center" }}>
+          <Avatar
+            username={friend.user.username}
+            bgColor={friend.user.bannerColor}
+            presence={finalPresence}
+            size="sm"
+          />
+          <Stack>
+            <Stack direction="row" sx={{ gap: 1, alignItems: "flex-end" }}>
+              <Typography sx={{ fontWeight: 500 }}>
+                {friend.user.displayName}
+              </Typography>
+              <Typography variant="body2" className={friendUsernameClass}>
+                {friend.user.username}
               </Typography>
             </Stack>
+            <Typography variant="caption">
+              {presenceLabels[finalPresence]}
+            </Typography>
           </Stack>
-          <Tooltip arrow placement="top" title={labels.message}>
-            <IconButton>
-              <ChatBubbleIcon />
-            </IconButton>
-          </Tooltip>
         </Stack>
-      </ButtonBase>
-
-      <FriendMenu
-        id={ctxMenu.menuId}
-        userId={friend.user.id}
-        channelPath={channelPath}
-        position={ctxMenu.position}
-        handleClose={ctxMenu.handleClose}
-      />
-    </>
+        <IconButton aria-label={labels.message} size="small">
+          <ChatBubbleIcon fontSize="small" />
+        </IconButton>
+      </Stack>
+    </ButtonBase>
   );
-};
+});
 
 const FriendMenu = ({
   id,
@@ -437,13 +586,8 @@ const FriendMenu = ({
       onClose={handleClose}
       anchorReference="anchorPosition"
       anchorPosition={position}
-      // slotProps={{
-      //   list: {
-      //     "aria-label": `${friend.user.displayName} options`,
-      //   },
-      // }}
     >
-      <MenuItem>
+      <MenuItem onClick={handleClose}>
         <MenuItemText>{labels.profile}</MenuItemText>
       </MenuItem>
       <MessageUserMenuItem path={channelPath} />
@@ -558,106 +702,204 @@ const MenuItemText = ({ children, sx, ...props }: MenuItemTextProps) => {
   );
 };
 
+interface FriendRequestSectionProps {
+  title: string;
+  menuId: string;
+  users: User[];
+  isIncoming?: boolean;
+  containerRef: RefObject<HTMLDivElement | null>;
+  scrollMarginDeps?: unknown[];
+  onAccept: (userId: string) => void;
+  onDelete: (userId: string) => void;
+  isMutating: boolean;
+  onOpenContextMenu: (user: User, e: MouseEvent<HTMLElement>) => void;
+}
+
+const FriendRequestSection = memo(
+  ({
+    title,
+    menuId,
+    users,
+    isIncoming,
+    containerRef,
+    scrollMarginDeps = [],
+    onAccept,
+    onDelete,
+    isMutating,
+    onOpenContextMenu,
+  }: FriendRequestSectionProps) => {
+    const listWrapRef = useRef<HTMLDivElement>(null);
+    const scrollMargin = useSectionScrollMargin(listWrapRef, containerRef, [
+      users.length,
+      ...scrollMarginDeps,
+    ]);
+
+    const renderRequestItem = useCallback(
+      (user: User, index: number) => (
+        <FriendRequest
+          key={`${menuId}-${user.id}-${index}`}
+          user={user}
+          isIncoming={isIncoming}
+          onAccept={onAccept}
+          onDelete={onDelete}
+          isMutating={isMutating}
+          onOpenContextMenu={onOpenContextMenu}
+        />
+      ),
+      [menuId, isIncoming, onAccept, onDelete, isMutating, onOpenContextMenu],
+    );
+
+    if (users.length === 0) return null;
+
+    return (
+      <Stack sx={{ gap: 1 }}>
+        <ScreenTitle relNumber={users.length}>{title}</ScreenTitle>
+        <Box ref={listWrapRef}>
+          <VirtualList
+            items={users}
+            estimateSize={FRIEND_ROW_ESTIMATE_SIZE}
+            scrollMargin={scrollMargin}
+            containerRef={containerRef}
+            renderItem={renderRequestItem}
+          />
+        </Box>
+      </Stack>
+    );
+  },
+);
+
 const PendingScreen = ({
   incoming,
   outgoing,
+  containerRef,
 }: {
   incoming: User[];
   outgoing: User[];
+  containerRef: RefObject<HTMLDivElement | null>;
 }) => {
+  const [activeMenu, setActiveMenu] = useState<ActiveFriendRequestMenu | null>(
+    null,
+  );
+
+  const { mutate: mutateAccept, isPending: acceptIsPending } =
+    useAcceptFriendRequest();
+  const { mutate: mutateDelete, isPending: deleteIsPending } =
+    useDeleteRelation();
+
+  const isMutating = acceptIsPending || deleteIsPending;
+
+  const handleAccept = useCallback(
+    (userId: string) => {
+      mutateAccept(userId);
+    },
+    [mutateAccept],
+  );
+
+  const handleDelete = useCallback(
+    (userId: string) => {
+      mutateDelete(userId);
+    },
+    [mutateDelete],
+  );
+
+  const handleOpenContextMenu = useCallback(
+    (user: User, e: MouseEvent<HTMLElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setActiveMenu({
+        user,
+        position: { top: e.clientY, left: e.clientX },
+      });
+    },
+    [],
+  );
+
+  const handleCloseMenu = useCallback(() => {
+    setActiveMenu(null);
+  }, []);
+
   return (
     <FriendScreenContainer>
-      {incoming.length > 0 && (
-        <Stack sx={{ gap: 1 }}>
-          <ScreenTitle relNumber={incoming.length}>
-            {labels.received}
-          </ScreenTitle>
-          <Stack>
-            {incoming.map((user) => (
-              <FriendRequest
-                key={`incoming-friend-request-${user.username}`}
-                isIncoming
-                user={user}
-              />
-            ))}
-          </Stack>
-        </Stack>
-      )}
-      {outgoing.length > 0 && (
-        <Stack sx={{ gap: 1 }}>
-          <ScreenTitle relNumber={outgoing.length}>{labels.sent}</ScreenTitle>
-          <Stack>
-            {outgoing.map((user) => (
-              <FriendRequest
-                key={`outgoing-friend-request-${user.username}`}
-                user={user}
-              />
-            ))}
-          </Stack>
-        </Stack>
+      <FriendRequestSection
+        title={labels.received}
+        menuId="incoming-friend-requests"
+        users={incoming}
+        isIncoming
+        containerRef={containerRef}
+        scrollMarginDeps={[outgoing.length]}
+        onAccept={handleAccept}
+        onDelete={handleDelete}
+        isMutating={isMutating}
+        onOpenContextMenu={handleOpenContextMenu}
+      />
+      <FriendRequestSection
+        title={labels.sent}
+        menuId="outgoing-friend-requests"
+        users={outgoing}
+        containerRef={containerRef}
+        scrollMarginDeps={[incoming.length]}
+        onAccept={handleAccept}
+        onDelete={handleDelete}
+        isMutating={isMutating}
+        onOpenContextMenu={handleOpenContextMenu}
+      />
+
+      {activeMenu && (
+        <FriendRequestMenu
+          id="friend-request-context-menu"
+          userId={activeMenu.user.id}
+          position={activeMenu.position}
+          handleClose={handleCloseMenu}
+        />
       )}
     </FriendScreenContainer>
   );
 };
 
-const FriendRequest = ({
-  user,
-  isIncoming,
-  ...props
-}: {
+interface FriendRequestProps {
   user: User;
   isIncoming?: boolean;
-}) => {
-  const ctxMenu = useContextMenu();
+  onAccept: (userId: string) => void;
+  onDelete: (userId: string) => void;
+  isMutating: boolean;
+  onOpenContextMenu: (user: User, e: MouseEvent<HTMLElement>) => void;
+}
 
-  const { mutate: mutateAccept, isPending: acceptIsPending } =
-    useAcceptFriendRequest();
-  const { mutate: mutateIgnore, isPending: ignoreIsPending } =
-    useDeleteRelation();
+const FriendRequest = memo(
+  ({
+    user,
+    isIncoming,
+    onAccept,
+    onDelete,
+    isMutating,
+    onOpenContextMenu,
+  }: FriendRequestProps) => {
+    const deleteLabel = isIncoming ? labels.ignore : labels.cancel;
 
-  const accept = () => {
-    mutateAccept(user.id);
-  };
-
-  const ignore = () => {
-    mutateIgnore(user.id);
-  };
-
-  const isPending = acceptIsPending || ignoreIsPending;
-  const deleteLabel = isIncoming ? labels.ignore : labels.cancel;
-
-  return (
-    <>
+    return (
       <Stack
         direction="row"
-        onContextMenu={ctxMenu.handleOpen}
+        onContextMenu={(e) => onOpenContextMenu(user, e)}
         sx={{
           p: 1,
           borderRadius: 2,
           borderTop: (theme) => `1px solid ${theme.palette.divider}`,
           justifyContent: "space-between",
           alignItems: "center",
-          transition: (theme) =>
-            theme.transitions.create(["background-color", "border-top-color"], {
-              duration: theme.transitions.duration.shorter,
-            }),
           "&:hover": {
             backgroundColor: "background.paper",
             borderTopColor: "transparent",
           },
         }}
-        {...props}
       >
         <Stack direction="row" sx={{ gap: 1, alignItems: "center" }}>
           <Avatar
             username={user.username}
             bgColor={user.bannerColor}
             size="sm"
-          ></Avatar>
+          />
           <Stack>
-            <Typography sx={{ fontWeight: "500" }}>
-              {user.displayName}
-            </Typography>
+            <Typography sx={{ fontWeight: 500 }}>{user.displayName}</Typography>
             <Typography variant="caption">{user.username}</Typography>
           </Stack>
         </Stack>
@@ -665,8 +907,8 @@ const FriendRequest = ({
           {isIncoming && (
             <Tooltip arrow placement="top" title={labels.accept}>
               <IconButton
-                onClick={accept}
-                disabled={isPending}
+                onClick={() => onAccept(user.id)}
+                disabled={isMutating}
                 sx={{
                   "&:hover *": {
                     color: "success.main",
@@ -679,8 +921,8 @@ const FriendRequest = ({
           )}
           <Tooltip arrow placement="top" title={deleteLabel}>
             <IconButton
-              onClick={ignore}
-              disabled={isPending}
+              onClick={() => onDelete(user.id)}
+              disabled={isMutating}
               sx={{
                 "&:hover *": {
                   color: "error.main",
@@ -692,16 +934,9 @@ const FriendRequest = ({
           </Tooltip>
         </Stack>
       </Stack>
-
-      <FriendRequestMenu
-        id={ctxMenu.menuId}
-        userId={user.id}
-        position={ctxMenu.position}
-        handleClose={ctxMenu.handleClose}
-      />
-    </>
-  );
-};
+    );
+  },
+);
 
 const FriendRequestMenu = ({
   id,
@@ -722,13 +957,8 @@ const FriendRequestMenu = ({
       anchorReference="anchorPosition"
       anchorPosition={position}
       autoFocus={false}
-      // slotProps={{
-      //   list: {
-      //     "aria-label": `${friend.user.displayName} options`,
-      //   },
-      // }}
     >
-      <MenuItem>
+      <MenuItem onClick={handleClose}>
         <MenuItemText>{labels.profile}</MenuItemText>
       </MenuItem>
       <MenuDivider />
@@ -755,7 +985,7 @@ const AddScreen = ({ onRequestSent }: { onRequestSent: () => void }) => {
         <Typography sx={{ fontWeight: 500 }}>{labels.youCanAdd}</Typography>
       </Stack>
       <Form methods={methods} onSubmit={onSubmit} disabled={isPending}>
-        <Form.TextField {...formFields.username}></Form.TextField>
+        <Form.TextField {...formFields.username} />
         <Form.SubmitButton sx={{ alignSelf: "flex-start" }}>
           {labels.sendRequest}
         </Form.SubmitButton>

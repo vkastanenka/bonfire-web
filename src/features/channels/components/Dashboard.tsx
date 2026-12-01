@@ -9,7 +9,9 @@ export const Dashboard = ({ children }: { children: ReactNode }) => {
         borderWidth: "1px",
         borderTopStyle: "solid",
         borderColor: "divider",
-        width: "100%",
+        flex: 1,
+        minWidth: 0,
+        minHeight: 0,
       }}
     >
       {children}

@@ -5,13 +5,13 @@ import type { ReactNode } from "react";
 
 export const Layout = ({ children }: { children: ReactNode }) => {
   return (
-    <Stack>
+    <Stack sx={{ height: "100dvh", overflow: "hidden" }}>
       <Nav />
-      <Stack direction="row">
+      <Stack direction="row" sx={{ flex: 1, minHeight: 0 }}>
         <Stack
           direction="row"
           sx={{
-            minHeight: "calc(100vh - 32px)",
+            height: "100%",
             boxShadow: 1,
             position: "relative",
           }}

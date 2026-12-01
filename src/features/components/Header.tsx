@@ -11,6 +11,7 @@ export const Header = ({ children }: { children: ReactNode }) => {
         borderWidth: "1px",
         borderBottomStyle: "solid",
         borderColor: "divider",
+        flexShrink: 0,
       }}
     >
       {children}
