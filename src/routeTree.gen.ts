@@ -18,6 +18,8 @@ import { Route as PublicRegisterRouteImport } from './routes/_public.register'
 import { Route as PublicLoginRouteImport } from './routes/_public.login'
 import { Route as PublicForgotPasswordRouteImport } from './routes/_public.forgot-password'
 import { Route as AuthChannelsAtmeRouteImport } from './routes/_auth.channels.@me'
+import { Route as AuthChannelsAtmeIndexRouteImport } from './routes/_auth.channels.@me.index'
+import { Route as AuthChannelsAtmeChannelIdRouteImport } from './routes/_auth.channels.@me.$channelId'
 
 const VerifyRoute = VerifyRouteImport.update({
   id: '/verify',
@@ -62,6 +64,17 @@ const AuthChannelsAtmeRoute = AuthChannelsAtmeRouteImport.update({
   path: '/channels/@me',
   getParentRoute: () => AuthRoute,
 } as any)
+const AuthChannelsAtmeIndexRoute = AuthChannelsAtmeIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthChannelsAtmeRoute,
+} as any)
+const AuthChannelsAtmeChannelIdRoute =
+  AuthChannelsAtmeChannelIdRouteImport.update({
+    id: '/$channelId',
+    path: '/$channelId',
+    getParentRoute: () => AuthChannelsAtmeRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -70,7 +83,9 @@ export interface FileRoutesByFullPath {
   '/login': typeof PublicLoginRoute
   '/register': typeof PublicRegisterRoute
   '/reset-password': typeof PublicResetPasswordRoute
-  '/channels/@me': typeof AuthChannelsAtmeRoute
+  '/channels/@me': typeof AuthChannelsAtmeRouteWithChildren
+  '/channels/@me/$channelId': typeof AuthChannelsAtmeChannelIdRoute
+  '/channels/@me/': typeof AuthChannelsAtmeIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -79,7 +94,8 @@ export interface FileRoutesByTo {
   '/login': typeof PublicLoginRoute
   '/register': typeof PublicRegisterRoute
   '/reset-password': typeof PublicResetPasswordRoute
-  '/channels/@me': typeof AuthChannelsAtmeRoute
+  '/channels/@me/$channelId': typeof AuthChannelsAtmeChannelIdRoute
+  '/channels/@me': typeof AuthChannelsAtmeIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -91,7 +107,9 @@ export interface FileRoutesById {
   '/_public/login': typeof PublicLoginRoute
   '/_public/register': typeof PublicRegisterRoute
   '/_public/reset-password': typeof PublicResetPasswordRoute
-  '/_auth/channels/@me': typeof AuthChannelsAtmeRoute
+  '/_auth/channels/@me': typeof AuthChannelsAtmeRouteWithChildren
+  '/_auth/channels/@me/$channelId': typeof AuthChannelsAtmeChannelIdRoute
+  '/_auth/channels/@me/': typeof AuthChannelsAtmeIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -103,6 +121,8 @@ export interface FileRouteTypes {
     | '/register'
     | '/reset-password'
     | '/channels/@me'
+    | '/channels/@me/$channelId'
+    | '/channels/@me/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -111,6 +131,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/reset-password'
+    | '/channels/@me/$channelId'
     | '/channels/@me'
   id:
     | '__root__'
@@ -123,6 +144,8 @@ export interface FileRouteTypes {
     | '/_public/register'
     | '/_public/reset-password'
     | '/_auth/channels/@me'
+    | '/_auth/channels/@me/$channelId'
+    | '/_auth/channels/@me/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -197,15 +220,42 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthChannelsAtmeRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/_auth/channels/@me/': {
+      id: '/_auth/channels/@me/'
+      path: '/'
+      fullPath: '/channels/@me/'
+      preLoaderRoute: typeof AuthChannelsAtmeIndexRouteImport
+      parentRoute: typeof AuthChannelsAtmeRoute
+    }
+    '/_auth/channels/@me/$channelId': {
+      id: '/_auth/channels/@me/$channelId'
+      path: '/$channelId'
+      fullPath: '/channels/@me/$channelId'
+      preLoaderRoute: typeof AuthChannelsAtmeChannelIdRouteImport
+      parentRoute: typeof AuthChannelsAtmeRoute
+    }
   }
 }
 
+interface AuthChannelsAtmeRouteChildren {
+  AuthChannelsAtmeChannelIdRoute: typeof AuthChannelsAtmeChannelIdRoute
+  AuthChannelsAtmeIndexRoute: typeof AuthChannelsAtmeIndexRoute
+}
+
+const AuthChannelsAtmeRouteChildren: AuthChannelsAtmeRouteChildren = {
+  AuthChannelsAtmeChannelIdRoute: AuthChannelsAtmeChannelIdRoute,
+  AuthChannelsAtmeIndexRoute: AuthChannelsAtmeIndexRoute,
+}
+
+const AuthChannelsAtmeRouteWithChildren =
+  AuthChannelsAtmeRoute._addFileChildren(AuthChannelsAtmeRouteChildren)
+
 interface AuthRouteChildren {
-  AuthChannelsAtmeRoute: typeof AuthChannelsAtmeRoute
+  AuthChannelsAtmeRoute: typeof AuthChannelsAtmeRouteWithChildren
 }
 
 const AuthRouteChildren: AuthRouteChildren = {
-  AuthChannelsAtmeRoute: AuthChannelsAtmeRoute,
+  AuthChannelsAtmeRoute: AuthChannelsAtmeRouteWithChildren,
 }
 
 const AuthRouteWithChildren = AuthRoute._addFileChildren(AuthRouteChildren)
