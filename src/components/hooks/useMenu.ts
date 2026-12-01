@@ -50,3 +50,49 @@ export const useMenu = <T extends HTMLElement = HTMLElement>(
     setAnchorEl,
   };
 };
+
+export interface ContextMenuPosition {
+  top: number;
+  left: number;
+}
+
+export interface UseContextMenuOptions {
+  onOpen?: () => void;
+  onClose?: () => void;
+}
+
+export const useContextMenu = (options: UseContextMenuOptions = {}) => {
+  const id = useId();
+  const menuId = `${id}-context-menu`;
+  const { onOpen, onClose } = options;
+
+  const [position, setPosition] = useState<ContextMenuPosition | undefined>(
+    undefined,
+  );
+
+  const open = Boolean(position);
+
+  const handleOpen = useCallback(
+    (event: React.MouseEvent<HTMLElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setPosition({ top: event.clientY, left: event.clientX });
+      onOpen?.();
+    },
+    [onOpen],
+  );
+
+  const handleClose = useCallback(() => {
+    setPosition(undefined);
+    onClose?.();
+  }, [onClose]);
+
+  return {
+    menuId,
+    open,
+    position,
+    handleOpen,
+    handleClose,
+    setPosition,
+  };
+};

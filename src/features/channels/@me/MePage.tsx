@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import {
   Box,
   Button,
@@ -10,14 +10,19 @@ import {
   ButtonBase,
   Menu,
   MenuItem,
+  Divider,
+  type TypographyProps,
 } from "@mui/material";
 import EmojiPeopleIcon from "@mui/icons-material/EmojiPeople";
 import CheckIcon from "@mui/icons-material/Check";
 import CloseIcon from "@mui/icons-material/Close";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import ChatBubbleIcon from "@mui/icons-material/ChatBubble";
 import { Avatar, Header } from "@/features/components";
 import { resolveEffectivePresence, useUserStore } from "@/features/user";
 import {
   useAcceptFriendRequest,
+  useBlockUser,
   useDeleteRelation,
   useRelationStore,
   useSendFriendRequest,
@@ -29,7 +34,7 @@ import {
   type SendFriendRequest,
   type User,
 } from "@/bonfire-sdk";
-import { Form } from "@/components";
+import { Form, useContextMenu } from "@/components";
 import { paths } from "@/constants";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -49,7 +54,6 @@ const labels = {
   accept: "Accept",
   ignore: "Ignore",
   cancel: "Cancel",
-  message: "Message",
   more: "More",
   youCanAdd: "You can add friends with their Bonfire username.",
   enterUsername: "Enter a username",
@@ -57,6 +61,12 @@ const labels = {
   sentRequest: (username: string) => `Friend request sent to ${username}!`,
   acceptedIncomingRequest: (username: string) =>
     `Accepted incoming friend request from ${username}!`,
+  profile: "Profile",
+  message: "Message",
+  removeFriend: "Remove Friend",
+  ignoreFriendRequest: "Ignore Friend Request",
+  block: "Block",
+  copyUserId: "Copy User ID",
 } as const;
 
 const formFields = {
@@ -313,11 +323,7 @@ interface ContextMenuPosition {
 }
 
 const Friend = ({ friend, ...props }: { friend: UserFriend }) => {
-  const navigate = useNavigate();
-  const [contextMenu, setContextMenu] = useState<ContextMenuPosition | null>(
-    null,
-  );
-  const { mutate: deleteRelation, isPending: isDeleting } = useDeleteRelation();
+  const ctxMenu = useContextMenu();
 
   const effectivePresence = resolveEffectivePresence(
     friend.presence,
@@ -330,34 +336,14 @@ const Friend = ({ friend, ...props }: { friend: UserFriend }) => {
       ? presences.offline
       : effectivePresence;
 
-  const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setContextMenu({ top: e.clientY, left: e.clientX });
-  };
-
-  const handleClose = () => {
-    setContextMenu(null);
-  };
-
-  const handleMessage = () => {
-    handleClose();
-    if (friend.channelId) {
-      void navigate({ to: `${paths.me}/${friend.channelId}` });
-    }
-  };
-
-  const handleRemoveFriend = () => {
-    handleClose();
-    deleteRelation(friend.user.id);
-  };
+  const channelPath = `${paths.me}/${friend.channelId}`;
 
   return (
     <>
       <ButtonBase
         component={Link}
-        to={`${paths.me}/${friend.channelId}`}
-        onContextMenu={handleContextMenu}
+        to={channelPath}
+        onContextMenu={ctxMenu.handleOpen}
         sx={{
           p: 1,
           borderRadius: 2,
@@ -412,28 +398,163 @@ const Friend = ({ friend, ...props }: { friend: UserFriend }) => {
               </Typography>
             </Stack>
           </Stack>
+          <Tooltip arrow placement="top" title={labels.message}>
+            <IconButton>
+              <ChatBubbleIcon />
+            </IconButton>
+          </Tooltip>
         </Stack>
       </ButtonBase>
 
-      <Menu
-        open={Boolean(contextMenu)}
-        onClose={handleClose}
-        anchorReference="anchorPosition"
-        anchorPosition={contextMenu ?? undefined}
-        slotProps={{
-          list: {
-            "aria-label": `${friend.user.displayName} options`,
-          },
-        }}
-      >
-        <MenuItem onClick={handleMessage} disabled={!friend.channelId}>
-          {labels.message}
-        </MenuItem>
-        <MenuItem onClick={handleRemoveFriend} disabled={isDeleting}>
-          Remove Friend
-        </MenuItem>
-      </Menu>
+      <FriendMenu
+        id={ctxMenu.menuId}
+        userId={friend.user.id}
+        channelPath={channelPath}
+        position={ctxMenu.position}
+        handleClose={ctxMenu.handleClose}
+      />
     </>
+  );
+};
+
+const FriendMenu = ({
+  id,
+  userId,
+  channelPath,
+  position,
+  handleClose,
+}: {
+  id: string;
+  userId: string;
+  channelPath: string;
+  position?: ContextMenuPosition;
+  handleClose: () => void;
+}) => {
+  return (
+    <Menu
+      id={id}
+      open={Boolean(position)}
+      onClose={handleClose}
+      anchorReference="anchorPosition"
+      anchorPosition={position}
+      // slotProps={{
+      //   list: {
+      //     "aria-label": `${friend.user.displayName} options`,
+      //   },
+      // }}
+    >
+      <MenuItem>
+        <MenuItemText>{labels.profile}</MenuItemText>
+      </MenuItem>
+      <MessageUserMenuItem path={channelPath} />
+      <MenuDivider />
+      <RemoveRelationMenuItem userId={userId} onSuccess={handleClose} />
+      <BlockUserMenuItem userId={userId} onSuccess={handleClose} />
+      <MenuDivider />
+      <CopyIdMenuItem resourceId={userId} onCopy={handleClose} />
+    </Menu>
+  );
+};
+
+export const MessageUserMenuItem = ({ path }: { path: string }) => {
+  return (
+    <MenuItem component={Link} to={path}>
+      <MenuItemText>{labels.message}</MenuItemText>
+    </MenuItem>
+  );
+};
+
+interface UserMenuItemProps {
+  userId: string;
+  onSuccess?: () => void;
+}
+
+export const BlockUserMenuItem = ({ userId, onSuccess }: UserMenuItemProps) => {
+  const block = useBlockUser();
+
+  const handleClick = () => {
+    block.mutate(userId, {
+      onSuccess,
+    });
+  };
+
+  return (
+    <MenuItem onClick={handleClick} disabled={block.isPending}>
+      <MenuItemText color="error">{labels.block}</MenuItemText>
+    </MenuItem>
+  );
+};
+
+export const RemoveRelationMenuItem = ({
+  userId,
+  label = labels.removeFriend,
+  onSuccess,
+}: UserMenuItemProps & { label?: string }) => {
+  const remove = useDeleteRelation();
+
+  const handleClick = () => {
+    remove.mutate(userId, {
+      onSuccess,
+    });
+  };
+
+  return (
+    <MenuItem onClick={handleClick} disabled={remove.isPending}>
+      <MenuItemText>{label}</MenuItemText>
+    </MenuItem>
+  );
+};
+
+export const CopyIdMenuItem = ({
+  resourceId,
+  label = labels.copyUserId,
+  onCopy,
+  onError,
+}: {
+  resourceId: string;
+  label?: string;
+  onCopy?: () => void;
+  onError?: (error: unknown) => void;
+}) => {
+  const handleCopy = async () => {
+    try {
+      if (!navigator?.clipboard?.writeText) {
+        throw new Error("Clipboard API unavailable");
+      }
+      await navigator.clipboard.writeText(resourceId);
+      onCopy?.();
+    } catch (error) {
+      onError?.(error);
+    }
+  };
+
+  return (
+    <MenuItem onClick={handleCopy}>
+      <Stack direction="row" sx={{ gap: 1, alignItems: "center" }}>
+        <ContentCopyIcon fontSize="small" />
+        <MenuItemText>{label}</MenuItemText>
+      </Stack>
+    </MenuItem>
+  );
+};
+
+const MenuDivider = () => {
+  return <Divider sx={{ my: 1 }} />;
+};
+
+interface MenuItemTextProps extends TypographyProps {
+  children: React.ReactNode;
+}
+
+const MenuItemText = ({ children, sx, ...props }: MenuItemTextProps) => {
+  return (
+    <Typography
+      variant="body2"
+      {...props}
+      sx={[{ fontWeight: 500 }, ...(Array.isArray(sx) ? sx : [sx])]}
+    >
+      {children}
+    </Typography>
   );
 };
 
@@ -487,6 +608,8 @@ const FriendRequest = ({
   user: User;
   isIncoming?: boolean;
 }) => {
+  const ctxMenu = useContextMenu();
+
   const { mutate: mutateAccept, isPending: acceptIsPending } =
     useAcceptFriendRequest();
   const { mutate: mutateIgnore, isPending: ignoreIsPending } =
@@ -504,67 +627,120 @@ const FriendRequest = ({
   const deleteLabel = isIncoming ? labels.ignore : labels.cancel;
 
   return (
-    <Stack
-      direction="row"
-      sx={{
-        p: 1,
-        borderRadius: 2,
-        borderTop: (theme) => `1px solid ${theme.palette.divider}`,
-        justifyContent: "space-between",
-        alignItems: "center",
-        transition: (theme) =>
-          theme.transitions.create(["background-color", "border-top-color"], {
-            duration: theme.transitions.duration.shorter,
-          }),
-        "&:hover": {
-          backgroundColor: "background.paper",
-          borderTopColor: "transparent",
-        },
-      }}
-      {...props}
-    >
-      <Stack direction="row" sx={{ gap: 1, alignItems: "center" }}>
-        <Avatar
-          username={user.username}
-          bgColor={user.bannerColor}
-          size="sm"
-        ></Avatar>
-        <Stack>
-          <Typography sx={{ fontWeight: "500" }}>{user.displayName}</Typography>
-          <Typography variant="caption">{user.username}</Typography>
+    <>
+      <Stack
+        direction="row"
+        onContextMenu={ctxMenu.handleOpen}
+        sx={{
+          p: 1,
+          borderRadius: 2,
+          borderTop: (theme) => `1px solid ${theme.palette.divider}`,
+          justifyContent: "space-between",
+          alignItems: "center",
+          transition: (theme) =>
+            theme.transitions.create(["background-color", "border-top-color"], {
+              duration: theme.transitions.duration.shorter,
+            }),
+          "&:hover": {
+            backgroundColor: "background.paper",
+            borderTopColor: "transparent",
+          },
+        }}
+        {...props}
+      >
+        <Stack direction="row" sx={{ gap: 1, alignItems: "center" }}>
+          <Avatar
+            username={user.username}
+            bgColor={user.bannerColor}
+            size="sm"
+          ></Avatar>
+          <Stack>
+            <Typography sx={{ fontWeight: "500" }}>
+              {user.displayName}
+            </Typography>
+            <Typography variant="caption">{user.username}</Typography>
+          </Stack>
         </Stack>
-      </Stack>
-      <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
-        {isIncoming && (
-          <Tooltip arrow placement="top" title={labels.accept}>
+        <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
+          {isIncoming && (
+            <Tooltip arrow placement="top" title={labels.accept}>
+              <IconButton
+                onClick={accept}
+                disabled={isPending}
+                sx={{
+                  "&:hover *": {
+                    color: "success.main",
+                  },
+                }}
+              >
+                <CheckIcon aria-label={labels.accept} />
+              </IconButton>
+            </Tooltip>
+          )}
+          <Tooltip arrow placement="top" title={deleteLabel}>
             <IconButton
-              onClick={accept}
+              onClick={ignore}
               disabled={isPending}
               sx={{
                 "&:hover *": {
-                  color: "success.main",
+                  color: "error.main",
                 },
               }}
             >
-              <CheckIcon aria-label={labels.accept} />
+              <CloseIcon aria-label={deleteLabel} />
             </IconButton>
           </Tooltip>
-        )}
-        <Tooltip arrow placement="top" title={deleteLabel}>
-          <IconButton
-            onClick={ignore}
-            disabled={isPending}
-            sx={{
-              "&:hover *": {
-                color: "error.main",
-              },
-            }}
-          >
-            <CloseIcon aria-label={deleteLabel} />
-          </IconButton>
-        </Tooltip>
+        </Stack>
       </Stack>
-    </Stack>
+
+      <FriendRequestMenu
+        id={ctxMenu.menuId}
+        userId={user.id}
+        position={ctxMenu.position}
+        handleClose={ctxMenu.handleClose}
+      />
+    </>
+  );
+};
+
+const FriendRequestMenu = ({
+  id,
+  userId,
+  position,
+  handleClose,
+}: {
+  id: string;
+  userId: string;
+  position?: ContextMenuPosition;
+  handleClose: () => void;
+}) => {
+  return (
+    <Menu
+      id={id}
+      open={Boolean(position)}
+      onClose={handleClose}
+      anchorReference="anchorPosition"
+      anchorPosition={position}
+      autoFocus={false}
+      // slotProps={{
+      //   list: {
+      //     "aria-label": `${friend.user.displayName} options`,
+      //   },
+      // }}
+    >
+      <MenuItem>
+        <MenuItemText>{labels.profile}</MenuItemText>
+      </MenuItem>
+      <MenuDivider />
+      <RemoveRelationMenuItem
+        userId={userId}
+        onSuccess={handleClose}
+        label={labels.ignore}
+      />
+      <BlockUserMenuItem userId={userId} onSuccess={handleClose} />
+      <MenuDivider />
+      <CopyIdMenuItem resourceId={userId} onCopy={handleClose} />
+    </Menu>
   );
 };
 
