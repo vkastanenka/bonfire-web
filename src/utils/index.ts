@@ -1,4 +1,5 @@
 export * from "./form-handler";
+export * from "./mention";
 
 export const isMobileOS = (os: string): boolean => {
   const normalized = os.toLowerCase();

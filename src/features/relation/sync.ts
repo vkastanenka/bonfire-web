@@ -7,7 +7,7 @@ import {
 import { useAuthStore, type ChannelMembershipMap } from "@/features/auth";
 import { useChannelStore, type ChannelMap } from "@/features/channels";
 import { useUserStore } from "@/features/user";
-import { mergeUniqueIds } from "@/utils";
+import { mergeUniqueIds, playMentionSound } from "@/utils";
 import { useRelationStore } from "./store";
 import {
   sortSidebarIds,
@@ -122,6 +122,10 @@ export const applyFriendAdded = ({
       ...relationStore.friendChannels,
       [peerUser.id]: channel.id,
     });
+
+    if ((membership.mentionCount ?? 0) > 0) {
+      playMentionSound();
+    }
   }
 
   relationStore.setFriendIds(
