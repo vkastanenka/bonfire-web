@@ -1,13 +1,21 @@
-import { useMemo } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Alert,
+  Box,
   Button,
   IconButton,
   Stack,
   Tooltip,
   Typography,
-  Box,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import { useShallow } from "zustand/react/shallow";
@@ -15,6 +23,7 @@ import { useAuthStore } from "@/features/auth";
 import { useChannelStore } from "../store";
 import { useUserStore } from "@/features/user";
 import { Avatar } from "@/features/components";
+import { VirtualList } from "@/components";
 import {
   presences,
   type Channel,
@@ -33,6 +42,9 @@ const labels = {
   createMessage: "Create Message",
 };
 
+const DM_ROW_ESTIMATE_SIZE = 44;
+const DM_REPEAT_MULTIPLIER = 100;
+
 export interface ChannelMemberEntry {
   user: User;
   presence: Presence;
@@ -44,29 +56,114 @@ export interface DirectMessageData {
   members: ChannelMemberEntry[];
 }
 
+interface VirtualDirectMessageEntry {
+  channelId: string;
+  repeatIndex: number;
+}
+
+const useSectionScrollMargin = (
+  sectionRef: RefObject<HTMLDivElement | null>,
+  containerRef: RefObject<HTMLDivElement | null>,
+  deps: unknown[],
+): number => {
+  const [scrollMargin, setScrollMargin] = useState(0);
+
+  useEffect(() => {
+    const updateMargin = () => {
+      const sectionEl = sectionRef.current;
+      const containerEl = containerRef.current;
+      if (!sectionEl || !containerEl) return;
+
+      const offset =
+        sectionEl.getBoundingClientRect().top -
+        containerEl.getBoundingClientRect().top +
+        containerEl.scrollTop;
+      setScrollMargin(Math.max(0, Math.round(offset)));
+    };
+
+    const rafId = requestAnimationFrame(updateMargin);
+
+    const containerEl = containerRef.current;
+    if (!containerEl || typeof ResizeObserver === "undefined") {
+      return () => cancelAnimationFrame(rafId);
+    }
+
+    const observer = new ResizeObserver(updateMargin);
+    observer.observe(containerEl);
+    if (sectionRef.current) {
+      observer.observe(sectionRef.current);
+    }
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sectionRef, containerRef, ...deps]);
+
+  return scrollMargin;
+};
+
+const expandChannelIds = (
+  channelIds: string[],
+  multiplier: number,
+): VirtualDirectMessageEntry[] => {
+  if (channelIds.length === 0 || multiplier <= 0) return [];
+
+  const entries: VirtualDirectMessageEntry[] = [];
+  for (let repeatIndex = 0; repeatIndex < multiplier; repeatIndex++) {
+    for (const channelId of channelIds) {
+      entries.push({ channelId, repeatIndex });
+    }
+  }
+  return entries;
+};
+
 export const SideBar = () => {
+  const containerRef = useRef<HTMLDivElement>(null);
+
   return (
     <Stack
       sx={{
+        height: "100%",
+        minHeight: 0,
         borderWidth: "1px",
         borderLeftStyle: "solid",
         borderTopStyle: "solid",
         borderColor: "divider",
         bgcolor: "background.paper",
         width: 350,
-        "& > :not(:last-of-type)": {
+      }}
+    >
+      <Stack
+        sx={{
+          p: (t) => t.tokens.spacing.group,
           borderWidth: "1px",
           borderBottomStyle: "solid",
           borderColor: "divider",
-        },
-      }}
-    >
-      <SidebarItem>
+        }}
+      >
         <SearchButton />
-      </SidebarItem>
-      <SidebarItem>
-        <DirectMessages />
-      </SidebarItem>
+      </Stack>
+      <Box
+        ref={containerRef}
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          overflow: "auto",
+          // Leave room for the overlaid UserManagement bar in Layout.
+          pb: 9,
+          "& > :not(:last-of-type)": {
+            borderWidth: "1px",
+            borderBottomStyle: "solid",
+            borderColor: "divider",
+          },
+        }}
+      >
+        <SidebarItem>
+          <DirectMessages containerRef={containerRef} />
+        </SidebarItem>
+      </Box>
     </Stack>
   );
 };
@@ -87,7 +184,7 @@ const SidebarItem = ({ children }: SidebarItemProps) => {
   );
 };
 
-const DirectMessagesButton = ({ channelId }: { channelId: string }) => {
+const DirectMessagesButton = memo(({ channelId }: { channelId: string }) => {
   const channel = useChannelStore((state) => state.channels[channelId]);
   const memberIds = useChannelStore(
     (state) => state.channelMemberIds[channelId],
@@ -124,7 +221,7 @@ const DirectMessagesButton = ({ channelId }: { channelId: string }) => {
   if (!dmMember) return null;
 
   return (
-    <Box sx={{ position: "relative", width: "100%" }}>
+    <Box sx={{ position: "relative", width: "100%", py: 0.25 }}>
       {membership.mentionCount > 0 && (
         <Box
           sx={{
@@ -164,7 +261,7 @@ const DirectMessagesButton = ({ channelId }: { channelId: string }) => {
       </Button>
     </Box>
   );
-};
+});
 
 const SearchButton = () => {
   return (
@@ -198,7 +295,11 @@ const DirectMessagesHeader = ({
   );
 };
 
-const DirectMessages = () => {
+const DirectMessages = ({
+  containerRef,
+}: {
+  containerRef: RefObject<HTMLDivElement | null>;
+}) => {
   const sidebarIds = useAuthStore((state) => state.sidebarIds);
 
   const validChannelIds = useChannelStore(
@@ -210,6 +311,28 @@ const DirectMessages = () => {
   const hasSidebarIds = sidebarIds.length > 0;
   const hasMatchingChannels = validChannelIds.length > 0;
 
+  const virtualEntries = useMemo(
+    () => expandChannelIds(validChannelIds, DM_REPEAT_MULTIPLIER),
+    [validChannelIds],
+  );
+
+  const listWrapRef = useRef<HTMLDivElement>(null);
+  const scrollMargin = useSectionScrollMargin(listWrapRef, containerRef, [
+    virtualEntries.length,
+    hasSidebarIds,
+    hasMatchingChannels,
+  ]);
+
+  const renderDirectMessageItem = useCallback(
+    (entry: VirtualDirectMessageEntry) => (
+      <DirectMessagesButton
+        key={`${entry.channelId}-${entry.repeatIndex}`}
+        channelId={entry.channelId}
+      />
+    ),
+    [],
+  );
+
   return (
     <Stack sx={{ gap: (t) => t.tokens.spacing.tight }}>
       <DirectMessagesHeader hasSidebarIds={hasSidebarIds} />
@@ -218,9 +341,15 @@ const DirectMessages = () => {
           {labels.addFriendsToChat}
         </Alert>
       ) : (
-        validChannelIds.map((channelId) => (
-          <DirectMessagesButton key={channelId} channelId={channelId} />
-        ))
+        <Box ref={listWrapRef}>
+          <VirtualList
+            items={virtualEntries}
+            estimateSize={DM_ROW_ESTIMATE_SIZE}
+            scrollMargin={scrollMargin}
+            containerRef={containerRef}
+            renderItem={renderDirectMessageItem}
+          />
+        </Box>
       )}
     </Stack>
   );

@@ -17,7 +17,7 @@ export const Layout = ({ children }: { children: ReactNode }) => {
           }}
         >
           <SideBar />
-          <Box sx={{ position: "absolute", bottom: 8, left: 8, right: 8 }}>
+          <Box sx={{ position: "absolute", bottom: 8, left: 16, right: 16 }}>
             <UserManagement />
           </Box>
         </Stack>
