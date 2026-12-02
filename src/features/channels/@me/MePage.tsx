@@ -613,6 +613,31 @@ interface UserMenuItemProps {
   onSuccess?: () => void;
 }
 
+export const AddFriendMenuItem = ({
+  username,
+  onSuccess,
+}: {
+  username: string;
+  onSuccess?: () => void;
+}) => {
+  const send = useSendFriendRequest();
+
+  const handleClick = () => {
+    send.mutate(
+      { username },
+      {
+        onSuccess,
+      },
+    );
+  };
+
+  return (
+    <MenuItem onClick={handleClick} disabled={send.isPending}>
+      <MenuItemText>{labels.addFriend}</MenuItemText>
+    </MenuItem>
+  );
+};
+
 export const BlockUserMenuItem = ({ userId, onSuccess }: UserMenuItemProps) => {
   const block = useBlockUser();
 
@@ -682,15 +707,15 @@ export const CopyIdMenuItem = ({
   );
 };
 
-const MenuDivider = () => {
+export const MenuDivider = () => {
   return <Divider sx={{ my: 1 }} />;
 };
 
-interface MenuItemTextProps extends TypographyProps {
+export interface MenuItemTextProps extends TypographyProps {
   children: React.ReactNode;
 }
 
-const MenuItemText = ({ children, sx, ...props }: MenuItemTextProps) => {
+export const MenuItemText = ({ children, sx, ...props }: MenuItemTextProps) => {
   return (
     <Typography
       variant="body2"
