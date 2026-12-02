@@ -7,9 +7,10 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation, useParams } from "@tanstack/react-router";
 import {
   Alert,
+  alpha,
   Box,
   Button,
   IconButton,
@@ -18,6 +19,7 @@ import {
   Typography,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
+import EmojiPeopleIcon from "@mui/icons-material/EmojiPeople";
 import { useShallow } from "zustand/react/shallow";
 import { useAuthStore } from "@/features/auth";
 import { useChannelStore } from "../store";
@@ -43,7 +45,6 @@ const labels = {
 };
 
 const DM_ROW_ESTIMATE_SIZE = 44;
-const DM_REPEAT_MULTIPLIER = 100;
 
 export interface ChannelMemberEntry {
   user: User;
@@ -122,6 +123,11 @@ const expandChannelIds = (
 export const SideBar = () => {
   const containerRef = useRef<HTMLDivElement>(null);
 
+  const pathname = useLocation({
+    select: (location) => location.pathname,
+  });
+  const isFriendsActive = pathname === paths.me;
+
   return (
     <Stack
       sx={{
@@ -161,6 +167,17 @@ export const SideBar = () => {
         }}
       >
         <SidebarItem>
+          <Button
+            component={Link}
+            to={paths.me}
+            startIcon={<EmojiPeopleIcon />}
+            disabled={isFriendsActive}
+            sx={{ justifyContent: "start" }}
+          >
+            Friends
+          </Button>
+        </SidebarItem>
+        <SidebarItem>
           <DirectMessages containerRef={containerRef} />
         </SidebarItem>
       </Box>
@@ -185,6 +202,8 @@ const SidebarItem = ({ children }: SidebarItemProps) => {
 };
 
 const DirectMessagesButton = memo(({ channelId }: { channelId: string }) => {
+  const { channelId: activeChannelId } = useParams({ strict: false });
+
   const channel = useChannelStore((state) => state.channels[channelId]);
   const memberIds = useChannelStore(
     (state) => state.channelMemberIds[channelId],
@@ -220,6 +239,8 @@ const DirectMessagesButton = memo(({ channelId }: { channelId: string }) => {
   const dmMember = members[0];
   if (!dmMember) return null;
 
+  const isActive = activeChannelId === channel.id;
+
   return (
     <Box sx={{ position: "relative", width: "100%", py: 0.25 }}>
       {membership.mentionCount > 0 && (
@@ -239,10 +260,16 @@ const DirectMessagesButton = memo(({ channelId }: { channelId: string }) => {
       <Button
         component={Link}
         to={`${paths.me}/${channel.id}`}
-        sx={{
+        sx={(theme) => ({
           justifyContent: "start",
           width: "100%",
-        }}
+          ...(isActive && {
+            backgroundColor: alpha(theme.palette.primary.main, 0.14),
+            "&:hover": {
+              backgroundColor: alpha(theme.palette.primary.main, 0.22),
+            },
+          }),
+        })}
       >
         <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
           <Avatar
@@ -262,7 +289,6 @@ const DirectMessagesButton = memo(({ channelId }: { channelId: string }) => {
     </Box>
   );
 });
-
 const SearchButton = () => {
   return (
     <Button variant="contained" size="small">
@@ -311,24 +337,16 @@ const DirectMessages = ({
   const hasSidebarIds = sidebarIds.length > 0;
   const hasMatchingChannels = validChannelIds.length > 0;
 
-  const virtualEntries = useMemo(
-    () => expandChannelIds(validChannelIds, DM_REPEAT_MULTIPLIER),
-    [validChannelIds],
-  );
-
   const listWrapRef = useRef<HTMLDivElement>(null);
   const scrollMargin = useSectionScrollMargin(listWrapRef, containerRef, [
-    virtualEntries.length,
+    validChannelIds.length,
     hasSidebarIds,
     hasMatchingChannels,
   ]);
 
   const renderDirectMessageItem = useCallback(
-    (entry: VirtualDirectMessageEntry) => (
-      <DirectMessagesButton
-        key={`${entry.channelId}-${entry.repeatIndex}`}
-        channelId={entry.channelId}
-      />
+    (channelId: string) => (
+      <DirectMessagesButton key={channelId} channelId={channelId} />
     ),
     [],
   );
@@ -343,7 +361,7 @@ const DirectMessages = ({
       ) : (
         <Box ref={listWrapRef}>
           <VirtualList
-            items={virtualEntries}
+            items={validChannelIds}
             estimateSize={DM_ROW_ESTIMATE_SIZE}
             scrollMargin={scrollMargin}
             containerRef={containerRef}
