@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Box,
   Button,
@@ -802,6 +802,7 @@ const PendingScreen = ({
   outgoing: User[];
   containerRef: RefObject<HTMLDivElement | null>;
 }) => {
+  const navigate = useNavigate();
   const [activeMenu, setActiveMenu] = useState<ActiveFriendRequestMenu | null>(
     null,
   );
@@ -815,9 +816,17 @@ const PendingScreen = ({
 
   const handleAccept = useCallback(
     (userId: string) => {
-      mutateAccept(userId);
+      mutateAccept(userId, {
+        onSuccess: (response) => {
+          if (!response.channel?.id) return;
+
+          navigate({
+            to: `${paths.me}/${response.channel.id}`,
+          });
+        },
+      });
     },
-    [mutateAccept],
+    [navigate, mutateAccept],
   );
 
   const handleDelete = useCallback(
@@ -1020,6 +1029,8 @@ const AddScreen = ({ onRequestSent }: { onRequestSent: () => void }) => {
 };
 
 const useSendFriendRequestForm = (onRequestSent: () => void) => {
+  const navigate = useNavigate();
+
   const methods = useForm<SendFriendRequest>({
     resolver: zodResolver(sendFriendRequestSchema),
     defaultValues: {
@@ -1042,6 +1053,12 @@ const useSendFriendRequestForm = (onRequestSent: () => void) => {
           : labels.sentRequest;
 
         toast.success(label(response.peerUser?.username ?? variables.username));
+
+        if (isNewFriend && response.channel) {
+          navigate({
+            to: `${paths.me}/${response.channel.id}`,
+          });
+        }
       },
       onError: (err) => {
         handleAipFieldViolations(err, methods);

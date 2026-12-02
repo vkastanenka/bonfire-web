@@ -4,12 +4,13 @@ import {
   type RelationTransitionResponse,
   type User,
 } from "@/bonfire-sdk";
-import { useAuthStore } from "@/features/auth";
-import { useChannelStore } from "@/features/channels";
+import { useAuthStore, type ChannelMembershipMap } from "@/features/auth";
+import { useChannelStore, type ChannelMap } from "@/features/channels";
 import { useUserStore } from "@/features/user";
 import { mergeUniqueIds } from "@/utils";
 import { useRelationStore } from "./store";
 import {
+  sortSidebarIds,
   sortUserIdsByDisplayName,
   sortUserIdsByDisplayNameWithMe,
 } from "./utils";
@@ -85,12 +86,25 @@ export const applyFriendAdded = ({
 
   if (channel && membership) {
     const authStore = useAuthStore.getState();
-    authStore.setChannelMemberships({
+    const channelStore = useChannelStore.getState();
+
+    const nextMemberships: ChannelMembershipMap = {
       ...authStore.channelMemberships,
       [membership.channelId]: membership,
-    });
+    };
+    const nextChannels: ChannelMap = {
+      ...channelStore.channels,
+      [channel.id]: channel,
+    };
+    const nextSidebarIds = sortSidebarIds(
+      [...authStore.sidebarIds, channel.id],
+      nextChannels,
+      nextMemberships,
+    );
 
-    const channelStore = useChannelStore.getState();
+    authStore.setChannelMemberships(nextMemberships);
+    authStore.setSidebarIds(nextSidebarIds);
+
     const existingMemberIds = channelStore.channelMemberIds[channel.id] ?? [];
     const sortedMemberIds = sortUserIdsByDisplayNameWithMe(
       mergeUniqueIds(existingMemberIds, membership.userId, peerUser.id),
@@ -98,10 +112,7 @@ export const applyFriendAdded = ({
       usersMap,
     );
 
-    channelStore.setChannels({
-      ...channelStore.channels,
-      [channel.id]: channel,
-    });
+    channelStore.setChannels(nextChannels);
     channelStore.setChannelMemberIds({
       ...channelStore.channelMemberIds,
       [channel.id]: sortedMemberIds,
