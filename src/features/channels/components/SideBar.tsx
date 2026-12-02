@@ -7,6 +7,7 @@ import {
   Stack,
   Tooltip,
   Typography,
+  Box,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import { useShallow } from "zustand/react/shallow";
@@ -123,24 +124,45 @@ const DirectMessagesButton = ({ channelId }: { channelId: string }) => {
   if (!dmMember) return null;
 
   return (
-    <Button
-      component={Link}
-      to={`${paths.me}/${channel.id}`}
-      sx={{ justifyContent: "start" }}
-    >
-      <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
-        <Avatar
-          username={dmMember.user.username}
-          bgColor={dmMember.user.bannerColor}
-          presence={dmMember.presence}
+    <Box sx={{ position: "relative", width: "100%" }}>
+      {membership.mentionCount > 0 && (
+        <Box
+          sx={{
+            backgroundColor: (t) => t.palette.primary.main,
+            width: "6px",
+            height: "12px",
+            borderRadius: "0 12px 12px 0",
+            position: "absolute",
+            top: "50%",
+            left: -9,
+            transform: "translateY(-50%)",
+          }}
         />
-        <Stack>
-          <Typography sx={{ fontWeight: 500 }}>
-            {dmMember.user.displayName}
-          </Typography>
+      )}
+      <Button
+        component={Link}
+        to={`${paths.me}/${channel.id}`}
+        sx={{
+          justifyContent: "start",
+          width: "100%",
+        }}
+      >
+        <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
+          <Avatar
+            username={dmMember.user.username}
+            bgColor={dmMember.user.bannerColor}
+            presence={dmMember.presence}
+          />
+          <Stack>
+            <Typography
+              sx={{ fontWeight: membership.mentionCount > 0 ? 700 : 500 }}
+            >
+              {dmMember.user.displayName}
+            </Typography>
+          </Stack>
         </Stack>
-      </Stack>
-    </Button>
+      </Button>
+    </Box>
   );
 };
 
