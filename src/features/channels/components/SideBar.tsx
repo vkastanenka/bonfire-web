@@ -5,6 +5,8 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { Link, useLocation, useParams } from "@tanstack/react-router";
@@ -14,6 +16,8 @@ import {
   Box,
   Button,
   IconButton,
+  Menu,
+  MenuItem,
   Stack,
   Tooltip,
   Typography,
@@ -25,7 +29,11 @@ import { useAuthStore } from "@/features/auth";
 import { useChannelStore } from "../store";
 import { useUserStore } from "@/features/user";
 import { Avatar } from "@/features/components";
-import { VirtualList } from "@/components";
+import {
+  useContextMenu,
+  VirtualList,
+  type ContextMenuPosition,
+} from "@/components";
 import {
   presences,
   type Channel,
@@ -34,15 +42,36 @@ import {
   type User,
 } from "@/bonfire-sdk";
 import { paths } from "@/constants";
+import {
+  BlockUserMenuItem,
+  CopyIdMenuItem,
+  MenuDivider,
+  MenuItemText,
+  RemoveRelationMenuItem,
+} from "../@me";
+import FmdGoodIcon from "@mui/icons-material/FmdGood";
+
+// Adjust these import paths to match where useContextMenu and the shared menu items live in your codebase:
+// import { useContextMenu, type ContextMenuPosition } from "@/hooks";
+// import {
+//   BlockUserMenuItem,
+//   CopyIdMenuItem,
+//   MenuDivider,
+//   MenuItemText,
+//   RemoveRelationMenuItem,
+// } from "@/pages/me";
 
 const labels = {
+  friends: "Friends",
   noFriends: "No friends? No problem!",
   addFriendsToChat: "No visible channels",
   sendFriendRequest: "Send friend request",
   findOrStart: "Find or start a conversation",
   directMessages: "Direct Messages",
   createMessage: "Create Message",
-};
+  profile: "Profile",
+  message: "Message",
+} as const;
 
 const DM_ROW_ESTIMATE_SIZE = 44;
 
@@ -57,9 +86,10 @@ export interface DirectMessageData {
   members: ChannelMemberEntry[];
 }
 
-interface VirtualDirectMessageEntry {
+interface DirectMessageContextMenuTarget {
   channelId: string;
-  repeatIndex: number;
+  userId: string;
+  channelPath: string;
 }
 
 const useSectionScrollMargin = (
@@ -159,7 +189,7 @@ export const SideBar = () => {
             disabled={isFriendsActive}
             sx={{ justifyContent: "start" }}
           >
-            Friends
+            {labels.friends}
           </Button>
         </SidebarItem>
         <SidebarItem>
@@ -171,7 +201,7 @@ export const SideBar = () => {
 };
 
 interface SidebarItemProps {
-  children: React.ReactNode;
+  children: ReactNode;
 }
 
 const SidebarItem = ({ children }: SidebarItemProps) => {
@@ -186,94 +216,177 @@ const SidebarItem = ({ children }: SidebarItemProps) => {
   );
 };
 
-const DirectMessagesButton = memo(({ channelId }: { channelId: string }) => {
-  const { channelId: activeChannelId } = useParams({ strict: false });
+interface DirectMessagesButtonProps {
+  channelId: string;
+  onOpenContextMenu: (
+    target: DirectMessageContextMenuTarget,
+    event: MouseEvent<HTMLElement>,
+  ) => void;
+}
 
-  const channel = useChannelStore((state) => state.channels[channelId]);
-  const memberIds = useChannelStore(
-    (state) => state.channelMemberIds[channelId],
-  );
-  const membership = useAuthStore(
-    (state) => state.channelMemberships[channelId],
-  );
+const DirectMessagesButton = memo(
+  ({ channelId, onOpenContextMenu }: DirectMessagesButtonProps) => {
+    const { channelId: activeChannelId } = useParams({ strict: false });
 
-  const peerIds = useMemo(() => {
-    if (!memberIds || !membership) return [];
-    return memberIds.filter((id) => id !== membership.userId);
-  }, [memberIds, membership]);
+    const channel = useChannelStore((state) => state.channels[channelId]);
+    const memberIds = useChannelStore(
+      (state) => state.channelMemberIds[channelId],
+    );
+    const membership = useAuthStore(
+      (state) => state.channelMemberships[channelId],
+    );
 
-  const users = useUserStore((state) => state.users);
-  const userPresences = useUserStore((state) => state.userPresences);
+    const peerIds = useMemo(() => {
+      if (!memberIds || !membership) return [];
+      return memberIds.filter((id) => id !== membership.userId);
+    }, [memberIds, membership]);
 
-  const members = useMemo<ChannelMemberEntry[]>(() => {
-    const result: ChannelMemberEntry[] = [];
-    for (const peerId of peerIds) {
-      const user = users[peerId];
-      if (user) {
-        result.push({
-          user,
-          presence: userPresences[peerId] ?? presences.offline,
-        });
+    const users = useUserStore((state) => state.users);
+    const userPresences = useUserStore((state) => state.userPresences);
+
+    const members = useMemo<ChannelMemberEntry[]>(() => {
+      const result: ChannelMemberEntry[] = [];
+      for (const peerId of peerIds) {
+        const user = users[peerId];
+        if (user) {
+          result.push({
+            user,
+            presence: userPresences[peerId] ?? presences.offline,
+          });
+        }
       }
-    }
-    return result;
-  }, [peerIds, users, userPresences]);
+      return result;
+    }, [peerIds, users, userPresences]);
 
-  if (!channel || !membership) return null;
+    if (!channel || !membership) return null;
 
-  const dmMember = members[0];
-  if (!dmMember) return null;
+    const dmMember = members[0];
+    if (!dmMember) return null;
 
-  const isActive = activeChannelId === channel.id;
+    const isActive = activeChannelId === channel.id;
+    const channelPath = `${paths.me}/${channel.id}`;
+
+    const handleContextMenu = (event: MouseEvent<HTMLElement>) => {
+      onOpenContextMenu(
+        {
+          channelId: channel.id,
+          userId: dmMember.user.id,
+          channelPath,
+        },
+        event,
+      );
+    };
+
+    return (
+      <Box sx={{ position: "relative", width: "100%", py: 0.25 }}>
+        {membership.mentionCount > 0 && (
+          <Box
+            sx={{
+              backgroundColor: (t) => t.palette.primary.main,
+              width: "6px",
+              height: "12px",
+              borderRadius: "0 12px 12px 0",
+              position: "absolute",
+              top: "50%",
+              left: -9,
+              transform: "translateY(-50%)",
+            }}
+          />
+        )}
+        <Button
+          component={Link}
+          to={channelPath}
+          onContextMenu={handleContextMenu}
+          sx={(theme) => ({
+            justifyContent: "start",
+            width: "100%",
+            ...(isActive && {
+              backgroundColor: alpha(theme.palette.primary.main, 0.14),
+              "&:hover": {
+                backgroundColor: alpha(theme.palette.primary.main, 0.22),
+              },
+            }),
+          })}
+        >
+          <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
+            <Avatar
+              username={dmMember.user.username}
+              bgColor={dmMember.user.bannerColor}
+              presence={dmMember.presence}
+            />
+            <Stack>
+              <Typography
+                sx={{ fontWeight: membership.mentionCount > 0 ? 700 : 500 }}
+              >
+                {dmMember.user.displayName}
+              </Typography>
+            </Stack>
+          </Stack>
+        </Button>
+        {/* TODO: Add close button */}
+      </Box>
+    );
+  },
+);
+
+const DirectMessageMenu = ({
+  id,
+  open,
+  position,
+  target,
+  onClose,
+}: {
+  id: string;
+  open: boolean;
+  position: ContextMenuPosition | undefined;
+  target: DirectMessageContextMenuTarget | null;
+  onClose: () => void;
+}) => {
+  if (!target) return null;
 
   return (
-    <Box sx={{ position: "relative", width: "100%", py: 0.25 }}>
-      {membership.mentionCount > 0 && (
-        <Box
-          sx={{
-            backgroundColor: (t) => t.palette.primary.main,
-            width: "6px",
-            height: "12px",
-            borderRadius: "0 12px 12px 0",
-            position: "absolute",
-            top: "50%",
-            left: -9,
-            transform: "translateY(-50%)",
-          }}
-        />
-      )}
-      <Button
-        component={Link}
-        to={`${paths.me}/${channel.id}`}
-        sx={(theme) => ({
-          justifyContent: "start",
-          width: "100%",
-          ...(isActive && {
-            backgroundColor: alpha(theme.palette.primary.main, 0.14),
-            "&:hover": {
-              backgroundColor: alpha(theme.palette.primary.main, 0.22),
-            },
-          }),
-        })}
-      >
-        <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
-          <Avatar
-            username={dmMember.user.username}
-            bgColor={dmMember.user.bannerColor}
-            presence={dmMember.presence}
-          />
-          <Stack>
-            <Typography
-              sx={{ fontWeight: membership.mentionCount > 0 ? 700 : 500 }}
-            >
-              {dmMember.user.displayName}
-            </Typography>
-          </Stack>
+    <Menu
+      id={id}
+      open={open}
+      onClose={onClose}
+      anchorReference="anchorPosition"
+      anchorPosition={position}
+    >
+      <MenuItem>
+        <MenuItemText>Mark As Read</MenuItemText>
+      </MenuItem>
+      <MenuDivider />
+      <MenuItem>
+        <Stack direction="row" sx={{ gap: 1, alignItems: "center" }}>
+          <FmdGoodIcon fontSize="small" />
+          <MenuItemText>Pin</MenuItemText>
         </Stack>
-      </Button>
-    </Box>
+      </MenuItem>
+      <MenuDivider />
+      <MenuItem onClick={onClose}>
+        <MenuItemText>{labels.profile}</MenuItemText>
+      </MenuItem>
+      <MenuItem onClick={onClose}>
+        <MenuItemText>Close DM</MenuItemText>
+      </MenuItem>
+      <MenuDivider />
+      <RemoveRelationMenuItem userId={target.userId} onSuccess={onClose} />
+      <BlockUserMenuItem userId={target.userId} onSuccess={onClose} />
+      <MenuDivider />
+      <MenuItem onClick={onClose}>
+        <MenuItemText>{"Mute korra >"}</MenuItemText>
+      </MenuItem>
+      <MenuDivider />
+      <CopyIdMenuItem resourceId={target.userId} onCopy={onClose} />
+      <CopyIdMenuItem
+        resourceId={target.userId}
+        onCopy={onClose}
+        label="Copy Channel ID"
+      />
+    </Menu>
   );
-});
+};
+
 const SearchButton = () => {
   return (
     <Button variant="contained" size="small">
@@ -329,11 +442,37 @@ const DirectMessages = ({
     hasMatchingChannels,
   ]);
 
+  const [activeMenuTarget, setActiveMenuTarget] =
+    useState<DirectMessageContextMenuTarget | null>(null);
+
+  const handleCloseMenuCallback = useCallback(() => {
+    setActiveMenuTarget(null);
+  }, []);
+
+  const { menuId, open, position, handleOpen, handleClose } = useContextMenu({
+    onClose: handleCloseMenuCallback,
+  });
+
+  const handleOpenContextMenu = useCallback(
+    (
+      target: DirectMessageContextMenuTarget,
+      event: MouseEvent<HTMLElement>,
+    ) => {
+      setActiveMenuTarget(target);
+      handleOpen(event);
+    },
+    [handleOpen],
+  );
+
   const renderDirectMessageItem = useCallback(
     (channelId: string) => (
-      <DirectMessagesButton key={channelId} channelId={channelId} />
+      <DirectMessagesButton
+        key={channelId}
+        channelId={channelId}
+        onOpenContextMenu={handleOpenContextMenu}
+      />
     ),
-    [],
+    [handleOpenContextMenu],
   );
 
   return (
@@ -354,6 +493,14 @@ const DirectMessages = ({
           />
         </Box>
       )}
+
+      <DirectMessageMenu
+        id={menuId}
+        open={open}
+        position={position}
+        target={activeMenuTarget}
+        onClose={handleClose}
+      />
     </Stack>
   );
 };
