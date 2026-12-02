@@ -105,21 +105,6 @@ const useSectionScrollMargin = (
   return scrollMargin;
 };
 
-const expandChannelIds = (
-  channelIds: string[],
-  multiplier: number,
-): VirtualDirectMessageEntry[] => {
-  if (channelIds.length === 0 || multiplier <= 0) return [];
-
-  const entries: VirtualDirectMessageEntry[] = [];
-  for (let repeatIndex = 0; repeatIndex < multiplier; repeatIndex++) {
-    for (const channelId of channelIds) {
-      entries.push({ channelId, repeatIndex });
-    }
-  }
-  return entries;
-};
-
 export const SideBar = () => {
   const containerRef = useRef<HTMLDivElement>(null);
 
